@@ -266,40 +266,6 @@ function officialLinks(rows, hindi) {
   return rows.map(({en,hi,url,item})=>
     `<li class="mt-1"><a href="${esc(safeUrl(url))}" target="_blank" rel="noopener noreferrer">${esc(hindi?item[1]:item[0])} · ${esc(hindi?hi:en)} ↗</a></li>`).join("");
 }
-function districtDemo(hi) {
-  for (const id of ["view-compare","view-estimator"]) {
-    const host = document.getElementById(id);
-    if (!host) continue;
-    host.querySelector(".district-demo")?.remove();
-    if (!state.catalog?.source_metadata?.is_synthetic) continue;
-    const panel = document.createElement("details");
-    panel.className = "district-demo panel mb-2";
-    panel.innerHTML = `<summary>${esc(districtLabel(state.district))} · ${hi?"डेमो खर्च की तुलना खोलें":"Try a sample cost comparison"}</summary>
-      <p class="note-sm">${hi?"काल्पनिक उदाहरण। ये किसी अस्पताल के शुल्क नहीं हैं।":"Synthetic example only. These are not fees from any listed hospital."}</p>
-      <label>${hi?"सेवा चुनें":"Select service"}<select class="field">
-      <option>${hi?"परामर्श":"Consultation"}</option><option>CBC</option><option>${hi?"परामर्श + CBC":"Consultation + CBC"}</option></select></label>
-      <label>${hi?"आने-जाने का खर्च (₹)":"Round trip travel (₹)"}<input class="field" type="number" min="0" max="100000" step="1" value="0"></label>
-      <div class="mt-2" aria-live="polite"></div>`;
-    function calculate() {
-      const input = panel.querySelector("input");
-      const result = panel.querySelector("div");
-      const travel = input.valueAsNumber;
-      if (!input.validity.valid || !Number.isFinite(travel)) {
-        result.textContent = hi?"0 से 100000 तक पूर्णांक डालें":"Enter a whole number from 0 to 100000";
-        return;
-      }
-      const index = panel.querySelector("select").selectedIndex;
-      result.innerHTML = [[300,400],[500,150]].map(([visit,test],i)=>{
-        const parts = index === 0 ? [visit] : index === 1 ? [test] : [visit,test];
-        return `<p><b>${hi?"डेमो":"Demo"} ${i?"B":"A"}</b> · ${[...parts,travel].map(x=>fmtINR(x)).join(" + ")} = <strong>${fmtINR(parts.reduce((a,b)=>a+b,travel))}</strong></p>`;
-      }).join("");
-    }
-    panel.addEventListener("input",calculate);
-    panel.addEventListener("change",calculate);
-    host.prepend(panel);
-    calculate();
-  }
-}
 function publicDirectory(hi) {
   const host = document.querySelector("#view-hospitals .section-head");
   if (!host) return;
@@ -504,11 +470,11 @@ function updateDemoDisclosure(hi) {
   const label = hi ? "डेमो मोड" : "Demo Mode";
   badge.innerHTML = `<span>${label}</span><span aria-hidden="true">!</span>`;
   const copy = hi ? [
-    "यह हैकाथॉन के लिए बनाया गया डेमो है। खर्च, तुलना, डॉक्टर, नमूना बिल और योजनाओं के उदाहरण काल्पनिक हैं। इनमें वास्तविक शुल्क, उपलब्धता या पात्रता की पुष्टि नहीं होती।",
+    "यह हैकाथॉन के लिए बनाया गया डेमो है। खर्च, तुलना, डॉक्टर, नमूना बिल काल्पनिक हैं। योजनाओं का सार सरकारी स्रोतों से है। इनमें वास्तविक शुल्क, उपलब्धता या पात्रता की पुष्टि नहीं होती।",
     "ज़िला सूची में अस्पतालों और स्वास्थ्य केंद्रों के नाम सरकारी स्रोतों से हैं। डेमो की कीमतें इन अस्पतालों की नहीं हैं। सेवाओं और शुल्क की पुष्टि सीधे अस्पताल से करें।",
     "सहायक केवल सामान्य जानकारी देता है। निजी मेडिकल रिपोर्ट या पहचान संबंधी जानकारी साझा न करें।"
   ] : [
-    "This is a hackathon demo. Prices, comparisons, doctors, sample bills and scheme examples use synthetic data. They do not confirm actual fees, availability or eligibility.",
+    "This is a hackathon demo. Prices, comparisons, doctors and sample bills use synthetic data. Scheme summaries use government sources. They do not confirm actual fees, availability or eligibility.",
     "The district directory uses facility names from government sources. Demo prices do not belong to those facilities. Confirm services and charges directly with the hospital.",
     "The assistant provides general guidance only. Do not share personal medical reports or identification details."
   ];
@@ -527,6 +493,9 @@ async function applyLocale(code) {
   applyStaticTranslations();
   const hindi = safeCode === "hi";
   updateDemoDisclosure(hindi);
+  profileUI();
+  const footer=document.querySelector('[data-t="footer_text"]');
+  if(footer)footer.textContent=hindi?"स्वतंत्र डेमो · सरकारी संबद्धता नहीं। सेवाएँ, शुल्क और पात्रता सीधे जाँचें।":"Independent demo · No government affiliation. Verify services, fees and eligibility directly.";
 
   if (!state.catalog || state.catalog.source_metadata?.is_synthetic) {
     document.getElementById("hero-intro").textContent = hindi
@@ -576,7 +545,18 @@ function buildNoPriceNoticeHtml(dInfo) {
 
 function applyDistrictScope() {
   publicDirectory(state.locale === "hi");
-  districtDemo(state.locale === "hi");
+  if(state.catalog?.source_metadata?.is_synthetic){
+    const local=state.catalog.facilities.filter(f=>f.district===state.district && f.hospital_id.startsWith("SYN-MP-"));
+    if(local.length>=2 && document.getElementById("cmp-h1").dataset.region!==state.district){
+      document.getElementById("cmp-h1").dataset.region=state.district;
+      document.getElementById("cmp-h1").value=local[0].hospital_id;
+      document.getElementById("cmp-h2").value=local[1].hospital_id;
+      document.getElementById("cmp-h3").value="";
+      document.getElementById("cmp-service").value="CBC";
+      document.getElementById("cmp-output").replaceChildren();
+      state.selectedCompareIds=[];
+    }
+  }
   const dInfo = districtInfo(state.district);
   const hasPrices = (dInfo.price_count || 0) > 0;
   const hasEstimable = (dInfo.estimable_count || 0) > 0;
@@ -685,7 +665,9 @@ function renderHome() {
   );
 
   const costsEl = document.getElementById("home-costs-list");
-  const ids = HOME_COST_IDS_BY_DISTRICT[state.district];
+  const ids = state.catalog?.source_metadata?.is_synthetic
+    ? state.catalog.prices.provider_scenario.filter(p=>p.district===state.district && p.hospital_id?.endsWith("-A")).map(p=>p.procedure_id)
+    : HOME_COST_IDS_BY_DISTRICT[state.district];
   if (!ids) {
     const dInfo = districtInfo(state.district);
     costsEl.innerHTML = `<div class="note-sm mt-1">${esc(t("home_city_warn", { district: districtLabel(state.district) }))}<div class="mt-2"><a class="btn-outline btn-sm" href="${safeUrl(dInfo.nic_url)}" target="_blank" rel="noopener noreferrer">${esc(t("dist_nic_link"))} ↗</a></div></div>`;
@@ -1875,7 +1857,110 @@ function addDaysISO(baseISO, days) {
   return dt.toISOString().slice(0, 10);
 }
 
+
+// Device-only opt-in profiles. Only the alias, salt, nonce and ciphertext persist.
+let profile = null;
+const vaultId = alias => "aarogyam.plan.v1." + alias;
+async function planKey(password,salt) {
+  const raw = await crypto.subtle.importKey("raw",new TextEncoder().encode(password),"PBKDF2",false,["deriveKey"]);
+  return crypto.subtle.deriveKey({name:"PBKDF2",salt,iterations:600000,hash:"SHA-256"},raw,
+    {name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
+}
+async function saveProfile(account) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const bytes = new TextEncoder().encode(JSON.stringify({
+    items:state.planItems,budget:state.targetBudgetINR,district:state.district
+  }));
+  const encrypted = await crypto.subtle.encrypt({name:"AES-GCM",iv},account.key,bytes);
+  const id = vaultId(account.alias);
+  if(localStorage.getItem(id)!==account.last) throw Error("changed");
+  const record=JSON.stringify({salt:[...account.salt],iv:[...iv],data:[...new Uint8Array(encrypted)]});
+  localStorage.setItem(id,record);
+  account.last=record;
+}
+function profileUI() {
+  const hi=state.locale==="hi";
+  const tr=(en,h)=>hi?h:en;
+  let area=document.getElementById("profile-area");
+  if(!area){
+    area=document.createElement("div");
+    area.id="profile-area";
+    area.className="panel mb-2 no-print";
+    document.querySelector("#view-plan .section-head").after(area);
+  }
+  document.querySelector('[data-t="plan_sub"]').textContent=tr("Guest plans clear on refresh. Use a local login to save progress.","अतिथि का प्लान रीफ़्रेश पर मिट जाएगा। प्रगति सहेजने के लिए स्थानीय लॉगिन करें।");
+  area.innerHTML='<div class="wrap-row"></div><p class="note-sm" role="status"></p>';
+  const row=area.firstChild, status=area.lastChild;
+  function button(label,fn) {
+    const el=document.createElement("button");
+    el.type="button";el.className="btn-outline btn-sm";el.textContent=label;el.onclick=fn;row.append(el);
+  }
+  const failed=tr("Save failed. Check browser storage or another open tab.","सेव नहीं हुआ। ब्राउज़र स्टोरेज या दूसरा खुला टैब जाँचें।");
+  if(profile){
+    row.append(profile.alias);
+    button(tr("Save progress","प्रगति सहेजें"),async()=>{
+      try{await saveProfile(profile);status.textContent=tr("Saved on this browser.","इस ब्राउज़र में सेव हुआ।");}
+      catch{status.textContent=failed;}
+    });
+    button(tr("Log out","लॉग आउट"),()=>{
+      if(confirm(tr("Log out? Unsaved changes will be lost.","लॉग आउट करें? बिना सेव किए बदलाव मिट जाएँगे।"))) location.reload();
+    });
+    status.textContent=tr("Save after changes. Reset clears the current view. Save again to replace the stored plan.","बदलाव के बाद सेव करें। रीसेट के बाद पुराना प्लान बदलने के लिए फिर सेव करें।");
+    return;
+  }
+  status.textContent=tr("Only on this browser. Clearing site data or losing your password loses access. Use sample data only.","सिर्फ इसी ब्राउज़र में। साइट डेटा मिटने या पासवर्ड भूलने पर प्लान वापस नहीं मिलेगा। केवल डेमो डेटा डालें।");
+  function open(create){
+    const dialog=document.createElement("dialog");
+    dialog.className="demo-info";
+    const title=create?tr("Create local account","स्थानीय खाता बनाएँ"):tr("Local login","स्थानीय लॉगिन");
+    dialog.innerHTML=`<form><h2>${title}</h2><p>${status.textContent}</p>
+      <label>${tr("Alias (no real name)","उपनाम (असली नाम नहीं)")}<input class="field" autocomplete="username" required maxlength="32" autofocus></label>
+      <label>${tr("Password (10+ characters)","पासवर्ड (कम से कम 10 अक्षर)")}<input class="field" type="password" autocomplete="${create?"new":"current"}-password" required minlength="10" maxlength="128"></label>
+      <p role="alert"></p><div class="wrap-row"><button class="btn-primary">${create?tr("Create & save plan","खाता बनाकर प्लान सहेजें"):title}</button>
+      <button type="button" class="btn-outline">${tr("Cancel","रद्द करें")}</button></div></form>`;
+    document.body.append(dialog);
+    dialog.onclose=()=>dialog.remove();
+    dialog.querySelector('[type=button]').onclick=()=>dialog.close();
+    dialog.querySelector("form").onsubmit=async e=>{
+      e.preventDefault();
+      const [user,pass]=dialog.querySelectorAll("input"), alias=user.value.trim().toLowerCase();
+      const error=dialog.querySelector('[role=alert]'), submit=dialog.querySelector("button");
+      if(!alias||submit.disabled)return;
+      submit.disabled=true;
+      try{
+        const last=localStorage.getItem(vaultId(alias));
+        if(create&&last){error.textContent=tr("Alias already used.","उपनाम पहले से उपयोग में है।");return;}
+        const rec=JSON.parse(last);
+        const salt=create?crypto.getRandomValues(new Uint8Array(16)):new Uint8Array(rec.salt);
+        const key=await planKey(pass.value,salt);
+        const account={alias,key,salt,last};
+        if(!dialog.open)return;
+        if(create)await saveProfile(account);
+        else{
+          const bytes=await crypto.subtle.decrypt({name:"AES-GCM",iv:new Uint8Array(rec.iv)},key,new Uint8Array(rec.data));
+          const plan=JSON.parse(new TextDecoder().decode(bytes));
+          if(!dialog.open||((state.planItems.length||state.targetBudgetINR)&&!confirm(tr("Replace this guest plan with your saved plan?","अतिथि प्लान की जगह सहेजा प्लान खोलें?"))))return;
+          document.getElementById("plan-reset-btn").click();
+          const district=document.getElementById("city-select");
+          district.value=plan.district;
+          if(district.value)district.dispatchEvent(new Event("change"));
+          state.planItems=plan.items;
+          state.targetBudgetINR=plan.budget;
+          document.getElementById("plan-target-budget").value=plan.budget||"";
+        }
+        profile=account;state.consentGranted=true;
+        dialog.close();renderPlan();renderHome();updatePlanBadge();
+      }catch{error.textContent=create?failed:tr("Check your alias and password on the same browser.","इसी ब्राउज़र में उपनाम और पासवर्ड जाँचें।");}
+      finally{submit.disabled=false;}
+    };
+    dialog.showModal();
+  }
+  button(tr("Local login","स्थानीय लॉगिन"),()=>open(false));
+  button(tr("Create account","खाता बनाएँ"),()=>open(true));
+}
+
 function renderPlan() {
+  profileUI();
   document.getElementById("plan-consent-panel").classList.toggle("hidden", state.consentGranted);
   document.getElementById("plan-workspace").classList.toggle("hidden", !state.consentGranted);
   document.getElementById("plan-pdf-btn")?.classList.toggle("hidden", !state.consentGranted);
