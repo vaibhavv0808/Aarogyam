@@ -150,6 +150,7 @@ function stripInternalIds(text) {
 function procLabel(p) {
   if (!p) return "";
   if (state.locale === "en") return stripInternalIds(p.procedure_name);
+  if (p.procedure_name?.includes(" · ") && p.procedure_name.includes("[SYNTHETIC]")) return p.procedure_name.split(" · ")[1].replace("[SYNTHETIC]", "(डेमो)");
   const localized = tService(p.service_key, stripInternalIds(p.procedure_name));
   const docMatch = String(p.procedure_name || "").match(/(Dr\.\s+[^(),-]+)/);
   if (docMatch) return `${localized} — ${docMatch[1].trim()}`;
@@ -375,11 +376,17 @@ function populateSelectors(preserveSelections = true) {
     h2.value = has(h2, "H06") ? "H06" : (c.facilities[1]?.hospital_id || "");
   }
 
+  const demoServices = c.source_metadata?.is_synthetic ? new Map(c.services.map(s=>[s.service_key,s])) : null;
+  const serviceLabel = k=>{
+    const name=demoServices?.get(k)?.label;
+    if(!name?.includes(" · "))return tService(k,k);
+    return name.split(" · ")[state.locale==="hi"?1:0].replace(" [SYNTHETIC]","");
+  };
   const svcSel = document.getElementById("cmp-service");
   const prevSvc = preserveSelections ? svcSel.value : "";
   svcSel.innerHTML =
-    `<optgroup label="${esc(t("cmp_opt_grp_svc"))}">${COMPARE_SERVICE_KEYS.map(
-      (k) => `<option value="${esc(k)}">${esc(tService(k, k))}</option>`
+    `<optgroup label="${esc(t("cmp_opt_grp_svc"))}">${(demoServices ? [...demoServices.values()].filter(s=>s.scopes.includes("provider_scenario")).map(s=>s.service_key) : COMPARE_SERVICE_KEYS).map(
+      (k) => `<option value="${esc(k)}">${esc(serviceLabel(k))}</option>`
     ).join("")}</optgroup>` +
     `<optgroup label="${esc(t("cmp_opt_grp_spec"))}">${c.specialties
       .map((sp) => `<option value="${esc(sp)}">${esc(tSpecialty(sp))}</option>`)
@@ -404,7 +411,7 @@ function populateSelectors(preserveSelections = true) {
     const serviceKeys = [...new Set([...COMPARE_SERVICE_KEYS, ...(c.services || []).map((s) => s.service_key)])].sort();
     optSvc.innerHTML =
       `<optgroup label="${esc(t("cmp_opt_grp_svc"))}">${serviceKeys
-        .map((k) => `<option value="${esc(k)}">${esc(tService(k, k))}</option>`)
+        .map((k) => `<option value="${esc(k)}">${esc(serviceLabel(k))}</option>`)
         .join("")}</optgroup>` +
       `<optgroup label="${esc(t("cmp_opt_grp_spec"))}">${c.specialties
         .map((sp) => `<option value="${esc(sp)}">${esc(tSpecialty(sp))}</option>`)
@@ -666,7 +673,7 @@ function renderHome() {
 
   const costsEl = document.getElementById("home-costs-list");
   const ids = state.catalog?.source_metadata?.is_synthetic
-    ? state.catalog.prices.provider_scenario.filter(p=>p.district===state.district && p.hospital_id?.endsWith("-A")).map(p=>p.procedure_id)
+    ? state.catalog.prices.provider_scenario.filter(p=>p.district===state.district && p.hospital_id?.endsWith("-A") && ["OPD","CBC","EYE_TEST","ECG"].includes(p.service_key)).slice(0,4).map(p=>p.procedure_id)
     : HOME_COST_IDS_BY_DISTRICT[state.district];
   if (!ids) {
     const dInfo = districtInfo(state.district);
@@ -1140,7 +1147,10 @@ function populateEstimatorSelect() {
   if (!state.catalog) return;
   const sel = document.getElementById("est-select");
   const prev = sel.value;
-  const q = expandSearchTerm(document.getElementById("est-filter").value);
+  const raw = document.getElementById("est-filter").value.trim().toLowerCase();
+  const q = expandSearchTerm(raw);
+  const clean = value=>value.replace(/[^\p{L}\p{M}\d]/gu,"").replaceAll("ँ","ं");
+  const direct=clean(raw.replace(/\b(tests?|cost|price|charges?|fees?|ka|ki|kitna|kya|hai)\b|का खर्च|की कीमत|की जाँच|की जांच/g,"")) || clean(raw);
   const pr = state.catalog.prices;
   const activeD = state.district;
 
@@ -1148,7 +1158,7 @@ function populateEstimatorSelect() {
     if (!districtMatches(p, activeD)) return false;
     if (!q) return true;
     const hay = `${p.procedure_name} ${procLabel(p)} ${tService(p.service_key, "")} ${p.provider_name || ""} ${p.service_key} ${p.category}`.toLowerCase();
-    return hay.includes(q);
+    return hay.includes(q) || (direct && clean(hay).includes(direct));
   };
 
   const makeGroup = (label, list) => {
