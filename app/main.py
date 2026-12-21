@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Literal
 
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
@@ -81,6 +82,9 @@ async def safe_unhandled_exception(_request: Request, _exc: Exception):
         content={"detail": "An unexpected error occurred. Please retry."},
         headers={"Cache-Control": "no-store"},
     )
+
+
+app.add_middleware(GZipMiddleware, minimum_size=2048, compresslevel=4)
 
 
 @app.middleware("http")
