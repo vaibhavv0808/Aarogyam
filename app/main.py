@@ -23,6 +23,7 @@ from app.bill_analyzer import (
     is_ocr_available,
     render_synthetic_bill_png,
 )
+from app.public_directory import DIRECTORY, FACILITY_COUNT, find_public_facilities
 from app.pdf_report import generate_care_plan_pdf
 from app.cards import PREFERENCE_FLIP_FIXTURES
 from app.db import CatalogRepository, resolve_db_path, seed_database
@@ -222,6 +223,7 @@ def health() -> dict[str, Any]:
         "data_mode": data_mode,
         "is_synthetic": data_mode == "synthetic_demo",
         "dataset_counts": counts,
+        "public_directory": {"districts": len(DIRECTORY), "facilities": FACILITY_COUNT},
         "persistence_note": "Ephemeral SQLite re-seeded from source JSON on container startup.",
         "timezone": "Asia/Kolkata",
     }
@@ -265,6 +267,7 @@ def get_catalog() -> dict[str, Any]:
 
     return {
         "districts": districts,
+        "public_directory": DIRECTORY,
         "cities": cities,
         "facilities": facilities,
         "doctors": doctors,
@@ -338,7 +341,7 @@ def guide(req: GuideRequest) -> dict[str, Any]:
     cleaned = req.query.strip()
     if not cleaned:
         raise HTTPException(status_code=422, detail="Query cannot be empty.")
-    return retriever.query(
+    result = retriever.query(
         cleaned,
         locale=req.locale,
         previous_intent=req.previous_intent,
@@ -353,6 +356,11 @@ def guide(req: GuideRequest) -> dict[str, Any]:
         schemes=repo.get_schemes(),
         cards=repo.get_cards(),
     )
+
+
+    if result.get("action") in {"navigate", "clarify", "clarify_service"}:
+        result["public_directory"] = find_public_facilities(cleaned, req.previous_district)
+    return result
 
 
 @app.get("/api/schemes")
