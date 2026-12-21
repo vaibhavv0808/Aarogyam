@@ -275,7 +275,7 @@ function districtDemo(hi) {
     const panel = document.createElement("details");
     panel.className = "district-demo panel mb-2";
     panel.innerHTML = `<summary>${esc(districtLabel(state.district))} · ${hi?"डेमो खर्च की तुलना खोलें":"Try a sample cost comparison"}</summary>
-      <p class="notice notice-warn">${hi?"काल्पनिक उदाहरण। ये किसी अस्पताल के शुल्क नहीं हैं।":"Synthetic example only. These are not fees from any listed hospital."}</p>
+      <p class="note-sm">${hi?"काल्पनिक उदाहरण। ये किसी अस्पताल के शुल्क नहीं हैं।":"Synthetic example only. These are not fees from any listed hospital."}</p>
       <label>${hi?"सेवा चुनें":"Select service"}<select class="field">
       <option>${hi?"परामर्श":"Consultation"}</option><option>CBC</option><option>${hi?"परामर्श + CBC":"Consultation + CBC"}</option></select></label>
       <label>${hi?"आने-जाने का खर्च (₹)":"Round trip travel (₹)"}<input class="field" type="number" min="0" max="100000" step="1" value="0"></label>
@@ -470,6 +470,53 @@ function renderContextBar() {
   }
 }
 
+function updateDemoDisclosure(hi) {
+  let badge = document.getElementById("demo-mode");
+  if (!state.catalog?.source_metadata?.is_synthetic) {
+    if (badge) badge.hidden = true;
+    return;
+  }
+  if (!badge) {
+    const brand = document.getElementById("brand-home-btn");
+    const group = document.createElement("div");
+    group.className = "brand-group";
+    brand.before(group);
+    group.append(brand);
+    badge = document.createElement("button");
+    badge.type = "button";
+    badge.id = "demo-mode";
+    badge.className = "demo-trigger";
+    badge.setAttribute("aria-haspopup","dialog");
+    badge.setAttribute("aria-controls","demo-info");
+    group.append(badge);
+    const modal = document.createElement("dialog");
+    modal.id = "demo-info";
+    modal.className = "demo-info";
+    modal.setAttribute("aria-labelledby","demo-title");
+    document.body.append(modal);
+    badge.addEventListener("click",()=>modal.showModal());
+    modal.addEventListener("click",e=>{
+      const b = modal.getBoundingClientRect();
+      if (e.target === modal && (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom)) modal.close();
+    });
+  }
+  badge.hidden = false;
+  const label = hi ? "डेमो मोड" : "Demo Mode";
+  badge.innerHTML = `<span>${label}</span><span aria-hidden="true">!</span>`;
+  const copy = hi ? [
+    "यह हैकाथॉन के लिए बनाया गया डेमो है। खर्च, तुलना, डॉक्टर, नमूना बिल और योजनाओं के उदाहरण काल्पनिक हैं। इनमें वास्तविक शुल्क, उपलब्धता या पात्रता की पुष्टि नहीं होती।",
+    "ज़िला सूची में अस्पतालों और स्वास्थ्य केंद्रों के नाम सरकारी स्रोतों से हैं। डेमो की कीमतें इन अस्पतालों की नहीं हैं। सेवाओं और शुल्क की पुष्टि सीधे अस्पताल से करें।",
+    "सहायक केवल सामान्य जानकारी देता है। निजी मेडिकल रिपोर्ट या पहचान संबंधी जानकारी साझा न करें।"
+  ] : [
+    "This is a hackathon demo. Prices, comparisons, doctors, sample bills and scheme examples use synthetic data. They do not confirm actual fees, availability or eligibility.",
+    "The district directory uses facility names from government sources. Demo prices do not belong to those facilities. Confirm services and charges directly with the hospital.",
+    "The assistant provides general guidance only. Do not share personal medical reports or identification details."
+  ];
+  document.getElementById("demo-info").innerHTML = `<h2 id="demo-title">${label}</h2>
+    ${copy.map(line=>`<p>${line}</p>`).join("")}
+    <form method="dialog"><button class="btn-primary" autofocus>${hi?"बंद करें":"Close"}</button></form>`;
+}
+
 async function applyLocale(code) {
   const { code: safeCode } = await loadLocale(code);
   state.locale = safeCode;
@@ -479,14 +526,12 @@ async function applyLocale(code) {
 
   applyStaticTranslations();
   const hindi = safeCode === "hi";
+  updateDemoDisclosure(hindi);
 
   if (!state.catalog || state.catalog.source_metadata?.is_synthetic) {
     document.getElementById("hero-intro").textContent = hindi
       ? "मध्य प्रदेश के 55 ज़िलों में अस्पताल और स्वास्थ्य केंद्र खोजें।"
       : "Find hospitals and health centres listed by 55 MP district administrations.";
-    document.querySelector("#synthetic-banner .notice").textContent = hindi
-      ? "हैकाथॉन डेमो • ज़िला सूची सरकारी स्रोतों से है। अन्य अस्पताल, डॉक्टर, शुल्क और योजनाएँ काल्पनिक उदाहरण हैं।"
-      : "Hackathon demo • District listings use official sources. Other providers, prices and schemes use synthetic data.";
     document.querySelector('[data-t="aspataal_title"]').textContent = hindi ? "डेमो अस्पताल और डॉक्टर" : "Demo hospitals and doctors";
   }
   if (state.catalog) populateSelectors(state.isBooted);
@@ -513,6 +558,9 @@ async function applyLocale(code) {
 }
 
 function buildNoPriceNoticeHtml(dInfo) {
+  if (state.catalog?.source_metadata?.is_synthetic) {
+    return `<p class="note-sm">${state.locale === "hi" ? "स्थानीय शुल्क उपलब्ध नहीं हैं। ऊपर डेमो तुलना देखें।" : "Local fees unavailable. Try the demo comparison above."}</p>`;
+  }
   return `
     <div class="notice notice-warn mb-2">
       <strong>${esc(t("est_district_warn", { district: districtLabel(dInfo.name) }))}</strong>
@@ -536,7 +584,7 @@ function applyDistrictScope() {
   document.getElementById("home-costs-heading").textContent = t("panel_costs", { district: districtLabel(dInfo.name) });
 
   const banner = document.getElementById("coverage-banner");
-  banner.classList.toggle("hidden", hasPrices);
+  banner.classList.toggle("hidden", hasPrices || !!state.catalog?.source_metadata?.is_synthetic);
   if (!hasPrices) {
     document.getElementById("coverage-title").textContent = t("cov_title", { city: districtLabel(dInfo.name) });
     document.getElementById("cov-nic-link").href = safeUrl(dInfo.nic_url);
@@ -640,7 +688,7 @@ function renderHome() {
   const ids = HOME_COST_IDS_BY_DISTRICT[state.district];
   if (!ids) {
     const dInfo = districtInfo(state.district);
-    costsEl.innerHTML = `<div class="notice notice-warn mt-1">${esc(t("home_city_warn", { district: districtLabel(state.district) }))}<div class="mt-2"><a class="btn-outline btn-sm" href="${safeUrl(dInfo.nic_url)}" target="_blank" rel="noopener noreferrer">${esc(t("dist_nic_link"))} ↗</a></div></div>`;
+    costsEl.innerHTML = `<div class="note-sm mt-1">${esc(t("home_city_warn", { district: districtLabel(state.district) }))}<div class="mt-2"><a class="btn-outline btn-sm" href="${safeUrl(dInfo.nic_url)}" target="_blank" rel="noopener noreferrer">${esc(t("dist_nic_link"))} ↗</a></div></div>`;
     return;
   }
 
@@ -2240,7 +2288,6 @@ async function init() {
     state.schemesData = schemesData;
     state.billSamples = billSamplesData.samples || [];
     state.billOcrAvailable = Boolean(billSamplesData.ocr_engine_available);
-    document.getElementById("synthetic-banner")?.classList.toggle("hidden", !catalog.source_metadata?.is_synthetic);
     populateSelectors(false);
     renderBillSampleChips();
     updateBillOcrBadge();
