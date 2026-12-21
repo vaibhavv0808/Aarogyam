@@ -1,0 +1,28 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "echo 'Static frontend only'",
+  "buildCommand": "mkdir -p dist && cp -R static dist/static && cp static/index.html dist/index.html",
+  "outputDirectory": "dist",
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://aarogyam-sfun.onrender.com/api/:path*"
+    },
+    {
+      "source": "/health",
+      "destination": "https://aarogyam-sfun.onrender.com/health"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/api/:path*",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store"
+        }
+      ]
+    }
+  ]
+}
