@@ -925,3 +925,62 @@ footer.site-footer {
   .inline-search { flex-direction: column; align-items: stretch; padding: 8px; }
   .inline-search .btn-primary { width: 100%; }
 }
+
+/* Compact two-row masthead: brand and plan above city and emergency. */
+@media screen and (max-width: 820px) {
+  .masthead > .wrap.row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 40%);
+    grid-template-areas: "brand plan" "city emergency";
+    gap: 8px;
+  }
+  .masthead .masthead-actions { display: contents; }
+  .masthead .brand {
+    grid-area: brand;
+    min-width: 0;
+    min-height: 44px;
+    overflow-wrap: anywhere;
+  }
+  .masthead .brand > span { min-width: 0; }
+  #header-plan-btn {
+    grid-area: plan;
+    justify-self: end;
+    padding: 6px 8px;
+    gap: 4px;
+    font-size: .83rem;
+    max-width: 100%;
+    min-height: 44px;
+    white-space: normal;
+  }
+  #header-plan-label { min-width: 0; overflow-wrap: anywhere; }
+  .masthead .city-pill {
+    grid-area: city;
+    min-width: 0;
+    min-height: 44px;
+    padding-block: 0;
+  }
+  .masthead .city-pill select {
+    flex: 1;
+    min-width: 0;
+    max-width: none;
+    min-height: 42px;
+    text-overflow: ellipsis;
+  }
+  .masthead .urgent-link {
+    grid-area: emergency;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    min-height: 44px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    padding: 4px;
+    background: var(--err-bg);
+  }
+}
+@media screen and (max-width: 360px) {
+  #header-plan-btn svg { display: none; }
+  .masthead .brand { font-size: 1.12rem; gap: 5px; }
+  .masthead .brand svg.logo-svg { width: 30px; height: 30px; }
+}
