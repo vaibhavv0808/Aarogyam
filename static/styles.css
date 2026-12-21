@@ -930,22 +930,22 @@ footer.site-footer {
 @media screen and (max-width: 820px) {
   .masthead > .wrap.row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 40%);
+    grid-template-columns: minmax(0, 1fr) clamp(116px, 36%, 156px);
     grid-template-areas: "brand plan" "city emergency";
-    gap: 8px;
+    gap: 5px 8px;
   }
   .masthead .masthead-actions { display: contents; }
   .masthead .brand {
     grid-area: brand;
     min-width: 0;
-    min-height: 44px;
+    min-height: 40px;
     overflow-wrap: anywhere;
   }
   .masthead .brand > span { min-width: 0; }
   #header-plan-btn {
     grid-area: plan;
-    justify-self: end;
-    padding: 6px 8px;
+    justify-self: stretch;
+    padding: 4px 6px;
     gap: 4px;
     font-size: .83rem;
     max-width: 100%;
@@ -983,4 +983,28 @@ footer.site-footer {
   #header-plan-btn svg { display: none; }
   .masthead .brand { font-size: 1.12rem; gap: 5px; }
   .masthead .brand svg.logo-svg { width: 30px; height: 30px; }
+}
+
+@media screen and (max-width: 600px) {
+  .flag-bar { padding: 0; }
+  .flag-bar .wrap.row, .flag-bar .flex { flex-wrap: nowrap; gap: 6px; }
+  .flag-bar .flex:last-child { flex-shrink: 0; }
+  .flag-bar .flex:last-child > span { display: none; }
+  .flag-bar .a11y-btn, .flag-bar select { min-height: 34px; }
+  #pilot-label { font-size: .68rem; line-height: 1.15; }
+  header.masthead { padding: 6px 0; }
+  .masthead .brand { font-size: 1.15rem; gap: 6px; }
+  .masthead .brand svg.logo-svg { width: 32px; height: 32px; }
+  .masthead .brand small { font-size: .64rem; margin-top: 1px; }
+  .masthead #header-plan-btn, .masthead .urgent-link,
+  .masthead .city-pill { min-height: 38px; }
+  .masthead .city-pill select { min-height: 36px; }
+  .masthead .urgent-link { font-size: .76rem; }
+  nav.nav-list { scrollbar-width: none; }
+  nav.nav-list::-webkit-scrollbar { display: none; }
+  nav.nav-list button { padding: 9px; font-size: .8rem; }
+  #synthetic-banner { margin-block: 5px; }
+  #synthetic-banner .notice { padding: 6px 9px; font-size: .76rem; line-height: 1.35; }
+  .hero .wrap { padding-top: 14px; }
+  .hero h1 { font-size: clamp(1.35rem, 6.3vw, 1.8rem); }
 }
