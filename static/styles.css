@@ -1008,3 +1008,45 @@ footer.site-footer {
   .hero .wrap { padding-top: 14px; }
   .hero h1 { font-size: clamp(1.35rem, 6.3vw, 1.8rem); }
 }
+
+/* Explicit header groups keep the actions paired at narrow widths. */
+@media screen {
+  .masthead .header-layout {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .header-identity, .header-utilities { display: contents; }
+  .header-layout .city-pill { margin-inline-start: auto; }
+  .header-layout #header-plan-btn { order: 1; }
+}
+@media screen and (max-width: 920px) {
+  header.masthead { padding: 5px 0; }
+  .masthead .header-layout { display: block; }
+  .header-layout .header-identity, .header-layout .header-utilities {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(115px, 35%, 160px);
+    align-items: stretch;
+    gap: 8px;
+  }
+  .header-layout .header-utilities { margin-top: 4px; }
+  .header-layout .brand, .header-layout .city-pill,
+  .header-layout #header-plan-btn, .header-layout .urgent-link {
+    grid-area: auto;
+    margin: 0;
+    min-width: 0;
+    min-height: 40px;
+    box-sizing: border-box;
+  }
+  .header-layout .brand { padding: 0; }
+  .header-layout .city-pill { padding: 0 8px; }
+  .header-layout .city-pill select { min-width: 0; width: 100%; min-height: 36px; }
+  .header-layout .urgent-link { display: grid; place-items: center; padding: 3px; }
+  .header-layout #header-plan-btn { padding: 3px 6px; font-size: .8rem; }
+}
+@media screen and (max-width: 480px) {
+  .header-layout .brand small { display: none; }
+  .flag-bar .wrap.row { display: grid; grid-template-columns: minmax(0,1fr) auto; }
+  .flag-bar .flex:first-child { min-width: 0; }
+  #pilot-label { font-size: .64rem; }
+}
