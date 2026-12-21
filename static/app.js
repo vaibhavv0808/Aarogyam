@@ -505,6 +505,28 @@ async function applyLocale(code) {
   const hindi = safeCode === "hi";
   updateDemoDisclosure(hindi);
   voice=setupVoice();
+  let shortcut=document.getElementById("home-assistant");
+  if(!shortcut){
+    shortcut=document.createElement("button");
+    shortcut.type="button";
+    shortcut.id="home-assistant";
+    shortcut.className="btn-outline btn-sm";
+    shortcut.setAttribute("aria-controls","view-assistant");
+    Object.assign(shortcut.style,{borderRadius:"24px",marginTop:"10px",padding:"5px 14px 5px 6px",minHeight:"44px",gap:"9px",borderColor:"var(--teal)"});
+    const mic=document.getElementById("asst-mic").querySelector("svg").cloneNode(true);
+    Object.assign(mic.style,{background:"var(--teal)",color:"white",borderRadius:"50%",width:"30px",height:"30px",padding:"6px",boxSizing:"border-box"});
+    const arrow=document.createElement("span");
+    arrow.setAttribute("aria-hidden","true");arrow.textContent="→";
+    shortcut.append(mic,document.createElement("span"),arrow);
+    document.getElementById("hero-search-form").after(shortcut);
+    shortcut.onclick=()=>{
+      const draft=document.getElementById("hero-search-input").value.trim();
+      switchTab("assistant");
+      if(draft)document.getElementById("asst-input").value=draft;
+      document.getElementById(draft?"asst-input":"asst-mic").focus();
+    };
+  }
+  shortcut.children[1].textContent=hindi?"सहायक से पूछें":"Ask the assistant";
   const chips=document.querySelector("[data-asst-chip]")?.parentElement;
   if(chips){
     chips.querySelectorAll(".care-example").forEach(x=>x.remove());
