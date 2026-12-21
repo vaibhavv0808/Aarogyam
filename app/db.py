@@ -184,6 +184,35 @@ def seed_database(data_dir: Path | None = None, db_path: Path | None = None) -> 
     costs = json.loads((seed_dir / "MEDICAL_COSTS.json").read_text(encoding="utf-8"))
     schemes = json.loads((seed_dir / "HEALTH_SCHEMES.json").read_text(encoding="utf-8"))
 
+    if data_mode == "synthetic_demo":
+        for district in MP_DISTRICTS:
+            name = district["name"]
+            for code, extra in (("A", 0), ("B", 80)):
+                hid = f"SYN-MP-{name.replace(' ', '-')}-{code}"
+                label = f"Demo {name} {code} [SYNTHETIC]"
+                hospitals.append(dict(
+                    hospital_id=hid, hospital_name=label, category="private_hospital",
+                    district=name, city=name, division=district["division"], state="Madhya Pradesh",
+                    locality=None, address=f"{name} [SYNTHETIC]", latitude=None, longitude=None,
+                    coordinate_status="unavailable", specialties=["General Medicine"],
+                    facilities=["OPD", "Laboratory"], doctors=[], official_website=None,
+                    source_url=None, map_search=None, verification_status="synthetic_demo"))
+                for key, title, category, unit, base in (
+                    ("OPD", "OPD consultation", "consultation", "visit", 250),
+                    ("CBC", "Complete blood count", "diagnostic", "test", 180),
+                    ("ECG", "Electrocardiogram", "diagnostic", "test", 300),
+                ):
+                    costs.append(dict(
+                        procedure_id=f"{hid}-{key}", service_key=key,
+                        procedure_name=f"{title} [SYNTHETIC]", category=category,
+                        location=f"{name}, Madhya Pradesh", district=name,
+                        provider_category="private_hospital", provider_name=label,
+                        minimum_cost=None, typical_cost=base+extra, maximum_cost=None,
+                        currency="INR", pricing_type="synthetic_demo", unit=unit,
+                        source_url="https://github.com/vaibhavv0808/Aarogyam/blob/main/app/db.py",
+                        verification_status="synthetic_demo", source_date=None, checked_on=None,
+                        source_code=None, room_category=None, scope_note="Synthetic demo only.",
+                        hospital_id=hid, use_scope="provider_scenario", reuse_status="synthetic_demo"))
     _validate_records(hospitals, costs, schemes)
 
     tmp_path = actual_db_path.with_suffix(".sqlite3.tmp")
