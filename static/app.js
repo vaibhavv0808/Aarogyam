@@ -504,6 +504,13 @@ async function applyLocale(code) {
   applyStaticTranslations();
   const hindi = safeCode === "hi";
   updateDemoDisclosure(hindi);
+  const chips=document.querySelector("[data-asst-chip]")?.parentElement;
+  if(chips){
+    chips.querySelectorAll(".care-example").forEach(x=>x.remove());
+    for(const q of (hindi?["सीहोर में CBC और ECG ₹500 में","भोपाल MRI का खर्च"]:["CBC + ECG in Sehore under ₹500","MRI cost in Bhopal"])){
+      const b=document.createElement("button");b.type="button";b.className="chip care-example";b.textContent=q;b.onclick=()=>submitGuide(q);chips.prepend(b);
+    }
+  }
   sampleReport(hindi);
   profileUI();
   const footer=document.querySelector('[data-t="footer_text"]');
@@ -1836,9 +1843,9 @@ function renderGuideResult(res) {
       if (tab === "hospitals") document.getElementById("hosp-district").value = dist;
       applyDistrictScope();
     }
-    if (tab === "estimator" && svc === "XR_CHEST_PA" && dist === "Bhopal") {
-      state.estimatorLines = [{ procedure_id: "RK-OPD", qty: 1 }, { procedure_id: "RK-XR_CHEST_PA", qty: 1 }];
-      runEstimate();
+    if (tab === "estimator" && svc) {
+      document.getElementById("est-filter").value=svc;
+      populateEstimatorSelect();
     } else if (tab === "compare" && state.chatContext.hospitals.length >= 2) {
       document.getElementById("cmp-h1").value = state.chatContext.hospitals[0];
       document.getElementById("cmp-h2").value = state.chatContext.hospitals[1];
@@ -1853,9 +1860,161 @@ function renderGuideResult(res) {
   });
 }
 
+
+let guideSeq=0, recentCare=null;
+const cleanCare=s=>String(s||"").toLowerCase().replace(/ँ/g,"ं").replace(/[^\p{L}\p{M}\d]+/gu," ").trim();
+const hasCare=(s,k)=>!!k&&(" "+s+" ").includes(" "+k+" ");
+const careNames={
+ CBC:"blood count|blood test cbc|सीबीसी|खून की जांच",ECG:"ईसीजी|ekg",EYE_TEST:"eye test|eye checkup|vision test|aankh ki janch|आंख की जांच|नेत्र जांच",
+ GLUCOSE:"fasting glucose|fasting sugar|खाली पेट शुगर",HBA1C:"hba1c|एचबीए1सी",KFT:"kidney function|rft",LFT:"liver function",
+ MRI:"brain mri|mri brain|सिर की एमआरआई",MRI_SPINE:"spine mri|mri spine",CT:"head ct|ct head|ct scan head",CT_CHEST:"chest ct|ct chest",
+ XR_CHEST_PA:"chest x ray pa|chest xray pa|pa chest xray",USG:"abdomen ultrasound|usg abdomen",USG_PREG:"pregnancy ultrasound",
+ OPD:"consultation|opd|ओपीडी",OPD_CARD:"cardiologist|heart doctor|दिल के डॉक्टर",OPD_EYE:"eye doctor|eye specialist|नेत्र विशेषज्ञ",OPD_DENT:"dentist|dental consultation|दांत के डॉक्टर",
+ DEL_C:"c section|cesarean|सिजेरियन",DEL_V:"normal delivery|सामान्य प्रसव",CATARACT:"cataract|मोतियाबिंद",GENERAL:"general ward|general room",PRIVATE:"private room|निजी कमरा",AMB:"ambulance|एम्बुलेंस",THYROID:"thyroid test|थायरॉइड",REG:"registration fee"
+};
+function matchCare(query,services){
+  const q=cleanCare(query);
+  const found=[];
+  for(const s of services){
+    const key=s.service_key;
+    const names=(s.label||"").replace("[SYNTHETIC]","").split("·");
+    const words=cleanCare(names[0]).split(" ");
+    const aliases=[...names,...(careNames[key]||"").split("|")];
+    if(!/^(APP|HOME|GENERAL|PRIVATE|SHARED|ER|CA|CT|MRI|SAMPLE|MED|SUPPLY|GROUP|OPD_.*|USG|DEL_.*)$/.test(key))aliases.push(key);
+    if(words[0].length>=5&&!["CT_CHEST","USG_PREG","XR_BONE","MRI_SPINE","OPD_EYE","OPD_DENT","ER","MED","FOLLOWUP"].includes(key)&&!/^(blood|serum|kidney|heart|chest|general|brain|spine|pregnancy|medical|home|dental|normal|sample|private|shared|fasting|urine|glucose|post|covid|vitamin|liver|complete)$/.test(words[0]))aliases.push(words[0]);
+    for(const alias of aliases.map(cleanCare)){
+      if(alias.length<2||!hasCare(q,alias))continue;
+      const start=(" "+q+" ").indexOf(" "+alias+" ");
+      found.push({key,start,end:start+alias.length});
+    }
+  }
+  const selected=[];
+  for(const x of found.sort((a,b)=>(b.end-b.start)-(a.end-a.start))){
+    if(!selected.some(y=>x.start<y.end&&y.start<x.end))selected.push(x);
+  }
+  const keys=[...new Set(selected.map(x=>x.key))];
+  if(keys.some(k=>k.startsWith("OPD_")))return keys.filter(k=>k!=="OPD");
+  return keys;
+}
+function careRequest(q,res,prior,catalog,selectedDistrict){
+  if(!catalog?.source_metadata?.is_synthetic||!["navigate","clarify","clarify_service"].includes(res.action))return null;
+  const text=cleanCare(q);
+  if(/diagnos|prescri|medicine|dosage|symptom|pain|bleeding|emergency|इलाज बत|दर्द|लक्षण|दवा|खुराक|योजना|scheme|ayushman|should i|करवाना चाहिए|दिक्कत/.test(text))return null;
+  const districts=catalog.districts.filter(d=>[d.name,d.name_hi,...(d.aliases||[])].some(a=>hasCare(text,cleanCare(a))));
+  if(districts.length>1)return {ask:true};
+  const district=districts[0]?.name||(!prior&&selectedDistrict!=="Bhopal"&&res.resolved_district==="Bhopal"?selectedDistrict:null)||res.resolved_district||res.context?.district||prior?.district||selectedDistrict;
+  const cost=/cost|price|compare|budget|rate|cheapest|charges|fee|kitn|khrch|kharch|paisa|sast|ssta|total|under|below|दाम|खर्च|शुल्क|तुलना|कीमत|कितन|बजट|सस्त/.test(text);
+  let keys=matchCare(q,catalog.services);
+  if(!keys.length&&cost&&res.intent==="cost_estimate"&&res.corrections?.length&&catalog.services.some(s=>s.service_key===res.resolved_service))keys=[res.resolved_service];
+  const choices=[];
+  for(const [pat,pair] of [[/\bmri\b|एमआरआई/,["MRI","MRI_SPINE"]],[/\bct\b|सीटी स्कैन/,["CT","CT_CHEST"]],[/x ?ray|एक्स रे/,["XR_CHEST_PA","XR_BONE"]],[/ultrasound|sonography|अल्ट्रासाउंड/,["USG","USG_PREG"]]]){
+    if(pat.test(text)&&!pair.some(k=>keys.includes(k)))choices.push(...pair);
+  }
+  if(choices.length)return {choices,district,keys};
+  const cash=q.replace(/,/g,"").match(/(?:₹|under|below|within|budget|बजट|अंदर)\s*(?:is |of |है )?(?:rs\.?|₹)?\s*(\d{1,7})|(\d{1,7})\s*(?:rs\b|rupees|रुपये|रुपए|के अंदर|se kam|ke andar)/i);
+  const limit=cash?Number(cash[1]||cash[2]):null;
+  const follow=prior&&(/^(compare|cheapest|total|और|तुलना|सस्ता|वही|same|which is cheaper|dono|sabse sasta|budget|under|below)\b/i.test(text)||/^(तुलना|सस्ता|वही|और|बजट)/.test(text)||districts.some(d=>[cleanCare(d.name),cleanCare(d.name_hi)].includes(text))||/^\d+ (rs|रुपये)/.test(text));
+  if(!keys.length&&follow&&text.split(" ").length<=6&&!/\b(?:test|scan|xray|surgery|hospital)\b|जांच|सर्जरी/.test(text))keys=prior.keys;
+  if(keys.length && /\b(?:twice|three|two|\d+ days?|\d+ tests?)\b|\d+ दिन/.test(text))return {ask:true};
+  if(!keys.length||!catalog.districts.some(d=>d.name===district))return null;
+  if(keys.length===1&&!cost&&!cash&&!follow&&res.intent!=="cost_estimate"&&text.split(" ").length>2)return null;
+  if(keys.length>5)return {ask:true};
+  return {keys,district,limit:limit??(follow?prior.limit:null)};
+}
+async function priceCare(req,catalog){
+  const {keys,district}=req;
+  const rows=[...catalog.prices.provider_scenario,...catalog.prices.city_scenario].filter(p=>p.district===district&&p.verification_status==="synthetic_demo"&&keys.includes(p.service_key));
+  const ids=[...new Set(rows.map(p=>p.hospital_id).filter(id=>id?.startsWith("SYN-MP-")))];
+  if(!ids.length)ids.push(null);
+  const results=await Promise.all(ids.slice(0,3).map(async id=>{
+    const chosen=keys.map(k=>rows.find(p=>p.service_key===k&&p.hospital_id===id)||rows.find(p=>p.service_key===k&&p.use_scope==="city_scenario"));
+    if(chosen.some(p=>!p))return null;
+    const lines=chosen.map(p=>({procedure_id:p.procedure_id,qty:1}));
+    const estimate=await apiFetch("/api/estimate",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({lines,scenario_type:"auto",location:catalog.districts.find(d=>d.name===district).location_label})});
+    if(!estimate.subtotal||estimate.is_partial||estimate.has_blocks||estimate.items.length!==lines.length)return null;
+    return {id,chosen,lines,total:estimate.subtotal.max};
+  }));
+  return results.filter(Boolean).sort((a,b)=>a.total-b.total);
+}
+
+function showCare(req,options,out){
+  const hi=state.locale==="hi", say=(en,h)=>hi?h:en;
+  const box=document.createElement("section");
+  box.className="panel stack-md";box.setAttribute("aria-live","polite");out.replaceChildren(box);
+  const line=(txt,tag="p",host=box)=>{
+    const el=document.createElement(tag);el.textContent=txt;host.append(el);return el;
+  };
+  const btn=(txt,fn,host=box)=>{
+    const b=line(txt,"button",host);b.className="btn-outline btn-sm";b.type="button";b.onclick=fn;return b;
+  };
+  if(req.ask){line(say("Choose one district and up to five services, one unit each.","एक ज़िला और अधिकतम पाँच सेवाएँ चुनें, एक-एक इकाई।"));return;}
+  const name=k=>{
+    const raw=state.catalog.services.find(s=>s.service_key===k)?.label||k;
+    return (raw.split("·")[hi?1:0]||raw).replace("[SYNTHETIC]","").trim();
+  };
+  line(districtLabel(req.district)+" · "+say("Demo prices","डेमो शुल्क"),"h3");
+  if(req.choices){
+    line(say("Which service is on your request?","आपकी पर्ची पर कौन सी सेवा है?"));
+    const group=line("","div");group.className="wrap-row";
+    for(const k of req.choices)btn(name(k),()=>submitGuide(req.district+" "+req.keys.join(" + ")+" "+state.catalog.services.find(s=>s.service_key===k).label.split("·")[0]+" cost"),group);
+    return;
+  }
+  if(!options.length){
+    line(say("No complete estimate. Check individual services and avoid combining room fees with packages.","पूरा अनुमान नहीं बना। सेवाएँ अलग जाँचें और पैकेज में कमरा दोबारा न जोड़ें।"));
+    btn(t("nav_estimator"),()=>switchTab("estimator"));return;
+  }
+  recentCare=req;
+  state.chatContext={intent:"cost_estimate",service:req.keys[0],district:req.district,hospitals:options.map(x=>x.id).filter(Boolean),specialty:null,budget_cap_inr:req.limit||null};
+  renderContextBar();
+  line(say("One unit each. Only the listed services are included. These are fictional examples.","हर सेवा की एक इकाई। केवल नीचे दी गई सेवाएँ शामिल हैं। ये काल्पनिक उदाहरण हैं।"));
+  if(req.limit!=null)line(say("Budget","बजट")+" · "+fmtINR(req.limit));
+  function selectDistrict(){
+    const el=document.getElementById("city-select");
+    if(state.district!==req.district){
+      el.value=req.district;el.dispatchEvent(new Event("change"));
+    }
+  }
+  for(const x of options){
+    const card=line("","article");card.className="panel";
+    const provider=x.id?say("Demo provider ","डेमो अस्पताल ")+x.id.slice(-1):districtLabel(req.district);
+    line(provider+" · "+fmtINR(x.total),"h4",card);
+    for(const p of x.chosen)line(name(p.service_key)+" · "+fmtINR(p.typical_cost),"p",card).className="note-sm";
+    if(req.limit!=null)line((x.total>req.limit?say("Over by ","बजट से अधिक "):say("Remaining ","शेष "))+fmtINR(Math.abs(req.limit-x.total)),"strong",card);
+    const actions=line("","div",card);actions.className="wrap-row mt-2";
+    btn(say("Open estimate","अनुमान खोलें"),()=>{
+      if(state.estimatorLines.length&&!confirm(say("Replace the open estimate?","खुला अनुमान बदलें?")))return;
+      selectDistrict();
+      state.estimatorLines=x.lines.map(l=>({...l}));
+      document.getElementById("est-filter").value="";
+      populateEstimatorSelect();switchTab("estimator");runEstimate();
+    },actions);
+    const add=btn(say("Add to My Plan","मेरी योजना में जोड़ें"),()=>{
+      if(!state.consentGranted&&!confirm(say("Start a temporary plan in this tab and add this demo expense?","इस टैब में अस्थायी योजना शुरू करके डेमो खर्च जोड़ें?")))return;
+      state.consentGranted=true;
+      const id="guide-"+x.lines.map(l=>l.procedure_id).sort().join("+");
+      if(!state.planItems.some(i=>i.id===id))state.planItems.push({id,kind:"Expense",label:(districtLabel(req.district)+" · "+provider+" · "+req.keys.join(" + ")).slice(0,80),note:say("Demo estimate","डेमो अनुमान"),dueISO:kolkataTodayISO(),plannedINR:x.total,actualINR:0,done:false});
+      add.disabled=true;switchTab("plan");renderHome();
+    },actions);
+  }
+  if(options.length>1){
+    const gap=options.at(-1).total-options[0].total;
+    line(say("Price difference for the same services","समान सेवाओं के खर्च का अंतर")+" · "+fmtINR(gap));
+    if(req.keys.length===1)btn(say("Compare facilities","अस्पतालों की तुलना करें"),()=>{
+      if(state.district!==req.district&&state.estimatorLines.length&&!confirm(say("Changing district clears the open estimate. Continue?","ज़िला बदलने से खुला अनुमान हटेगा। जारी रखें?")))return;
+      selectDistrict();
+      ["cmp-h1","cmp-h2","cmp-h3"].forEach((id,i)=>document.getElementById(id).value=options[i]?.id||"");
+      document.getElementById("cmp-service").value=req.keys[0];
+      document.getElementById("cmp-budget").value=req.limit||"";
+      document.getElementById("cmp-locality").value="";
+      state.lastCompare=null;switchTab("compare");
+    });
+  }
+}
+
 async function submitGuide(raw, preservePrevCtx = false) {
   const q = raw.trim();
   if (!q) return;
+  const seq=++guideSeq;
   state.lastGuideQuery = q;
   document.getElementById("asst-input").value = q;
   const out = document.getElementById("asst-result");
@@ -1868,7 +2027,7 @@ async function submitGuide(raw, preservePrevCtx = false) {
       body: JSON.stringify({
         query: q,
         locale: state.locale,
-        previous_intent: preservePrevCtx ? null : state.chatContext.intent,
+        previous_intent: preservePrevCtx ? null : (state.chatContext.intent || "provider_search"),
         previous_district: state.chatContext.district || state.district,
         previous_service: preservePrevCtx ? null : state.chatContext.service,
         previous_specialty: preservePrevCtx ? null : state.chatContext.specialty,
@@ -1877,11 +2036,23 @@ async function submitGuide(raw, preservePrevCtx = false) {
         distances_km: state.distancesKm,
       }),
     });
-    if (res.context && !preservePrevCtx) state.chatContext = res.context;
+    if(seq!==guideSeq)return;
+    if(res.action==="block_pii"){state.lastGuideQuery="";document.getElementById("asst-input").value="";}
+    const request=careRequest(q,res,recentCare,state.catalog,state.district);
+    if(request){
+      const results=request.keys&&!request.choices?await priceCare(request,state.catalog):[];
+      if(seq!==guideSeq)return;
+      state.lastGuideRes=null;
+      showCare(request,results,out);
+      return;
+    }
+    recentCare=null;
+    if (res.context && !preservePrevCtx) state.chatContext = {...res.context,hospitals:(res.context.hospitals||[]).slice(0,5)};
     renderContextBar();
     state.lastGuideRes = res;
     renderGuideResult(res);
   } catch (err) {
+    if(seq!==guideSeq)return;
     out.innerHTML = `<div class="notice notice-err">${esc(err.message)}</div>`;
   }
 }
@@ -2285,7 +2456,9 @@ function bindEvents() {
 
   document.getElementById("city-select").addEventListener("change", (e) => {
     state.district = e.target.value;
-    state.chatContext.district = state.district;
+    guideSeq++;recentCare=null;state.lastGuideQuery="";state.lastGuideRes=null;
+    state.chatContext={intent:null,district:state.district,service:null,specialty:null,hospitals:[],budget_cap_inr:null};
+    document.getElementById("asst-result").replaceChildren();
     state.estimatorLines = [];
     state.lastEstimate = null;
     document.getElementById("hosp-district").value = state.district;
@@ -2424,6 +2597,7 @@ function bindEvents() {
     b.addEventListener("click", () => submitGuide(state.locale === "hi" ? b.dataset.asstQHi : b.dataset.asstQEn))
   );
   document.getElementById("asst-clear-ctx-btn").addEventListener("click", () => {
+    guideSeq++;recentCare=null;
     state.chatContext = { intent: null, district: state.district, service: null, specialty: null, hospitals: [], budget_cap_inr: null };
     state.lastGuideRes = null;
     state.lastGuideQuery = "";
