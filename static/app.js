@@ -2781,6 +2781,22 @@ function bindEvents() {
   });
 }
 
+// Retry only initial read requests while the Render service wakes up.
+async function startupRead(path) {
+  for (let attempt = 0; ; attempt++) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 21000);
+    try {
+      return await apiFetch(path, { signal: controller.signal });
+    } catch (error) {
+      if (attempt >= 5) throw error;
+    } finally {
+      clearTimeout(timeout);
+    }
+    await new Promise(resolve => setTimeout(resolve, 1000 * (attempt + 1)));
+  }
+}
+
 async function init() {
   const initialCode = getSavedLocale();
   await loadLocale(initialCode);
@@ -2788,11 +2804,30 @@ async function init() {
   bindEvents();
   await applyLocale(initialCode);
 
+  await loadInitialData();
+}
+
+async function loadInitialData() {
+  const status = document.createElement("div");
+  status.className = "wrap";
+  status.setAttribute("role", "status");
+  status.style.cssText = "font-size:0.9rem;padding-block:8px;text-align:center";
+  const updateStatus = () => {
+    status.textContent = document.documentElement.lang === "hi"
+      ? "सेवाएँ शुरू हो रही हैं। पहली बार लगभग एक मिनट लग सकता है।"
+      : "Connecting to services. The first visit may take about a minute.";
+  };
+  const observer = new MutationObserver(updateStatus);
+  const timer = setTimeout(() => {
+    updateStatus();
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
+    document.getElementById("main-content").prepend(status);
+  }, 1500);
   try {
     const [catalog, schemesData, billSamplesData] = await Promise.all([
-      apiFetch("/api/catalog"),
-      apiFetch("/api/schemes"),
-      apiFetch("/api/bills/samples"),
+      startupRead("/api/catalog"),
+      startupRead("/api/schemes"),
+      startupRead("/api/bills/samples"),
     ]);
     state.catalog = catalog;
     state.schemesData = schemesData;
@@ -2805,6 +2840,15 @@ async function init() {
     await applyLocale(state.locale);
   } catch {
     document.getElementById("home-costs-list").innerHTML = `<div class="notice notice-err">${esc(t("load_error"))}</div>`;
+    const retry = document.createElement("button");
+    retry.className = "btn-outline btn-sm";
+    retry.textContent = state.locale === "hi" ? "फिर कोशिश करें" : "Try again";
+    retry.onclick = () => { retry.parentElement.replaceChildren(); loadInitialData(); };
+    document.getElementById("home-costs-list").append(retry);
+  } finally {
+    clearTimeout(timer);
+    observer.disconnect();
+    status.remove();
   }
 }
 
