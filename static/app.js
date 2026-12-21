@@ -284,6 +284,10 @@ function publicDirectory(hi) {
     <label class="field-label" for="public-query">${hi?"अस्पताल, शहर या ज़िला खोजें":"Search by hospital, town or district"}</label>
     <input class="field" id="public-query" type="search" autocomplete="off">
     <details class="mt-1"><summary></summary><ul></ul></details>`;
+  box.insertAdjacentHTML("afterbegin",`<div class="wrap-row mb-2">
+    <a class="btn-danger btn-sm" href="tel:112">${hi?"आपातकाल · 112":"Emergency · 112"}</a>
+    <a class="btn-outline btn-sm" target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/search/?api=1&query=emergency+hospital+near+me">${hi?"Maps पर नज़दीकी इमरजेंसी खोजें":"Find emergency hospitals nearby on Maps"} ↗</a></div>
+    <p class="note-sm">${hi?"मैप पर उपलब्धता की पुष्टि नहीं होती।":"Map results do not confirm availability."}</p>`);
   const input = box.querySelector("input");
   input.value = query;
   function refresh() {
@@ -500,6 +504,7 @@ async function applyLocale(code) {
   applyStaticTranslations();
   const hindi = safeCode === "hi";
   updateDemoDisclosure(hindi);
+  sampleReport(hindi);
   profileUI();
   const footer=document.querySelector('[data-t="footer_text"]');
   if(footer)footer.textContent=hindi?"स्वतंत्र डेमो · सरकारी संबद्धता नहीं। सेवाएँ, शुल्क और पात्रता सीधे जाँचें।":"Independent demo · No government affiliation. Verify services, fees and eligibility directly.";
@@ -1262,7 +1267,7 @@ function renderHospitalMap(filteredFacilities) {
   const info = document.getElementById("hosp-map-info");
   if (!svg || !summary) return;
 
-  const pinned = filteredFacilities.filter((f) => f.latitude !== null && f.longitude !== null);
+  const pinned = filteredFacilities.filter((f) => f.verification_status !== "synthetic_demo" && f.latitude != null && f.longitude != null);
   summary.textContent = t("map_summary", { n: pinned.length });
 
   // Subtle coordinate grid + district anchor labels
@@ -1565,7 +1570,27 @@ function renderHospitals() {
   const sortBy = document.getElementById("hosp-sort").value || "name";
   const provPrices = state.catalog.prices.provider_scenario;
 
+  const hi=state.locale==="hi";
+  const slotText=slot=>slot==="morning"?(hi?"सुबह":"Morning"):(hi?"शाम":"Evening");
+  let slots=document.getElementById("demo-slots");
+  if(!slots){
+    slots=document.createElement("select");slots.id="demo-slots";slots.className="field";
+    const label=document.createElement("label");label.className="field-label";
+    label.append(document.createElement("span"),slots);
+    document.getElementById("hosp-specialty").parentElement.append(label);
+    slots.onchange=renderHospitals;
+  }
+  slots.parentElement.hidden=!state.catalog.source_metadata?.is_synthetic;
+  if(slots.lang!==state.locale){
+    const prev=slots.value;
+    slots.lang=state.locale;
+    slots.previousElementSibling.textContent=hi?"काल्पनिक समय · बुकिंग नहीं":"Demo slots · no booking";
+    slots.innerHTML=`<option value="">${hi?"सभी समय":"Any time"}</option><option value="morning">${slotText("morning")}</option><option value="evening">${slotText("evening")}</option>`;
+    slots.value=prev;
+  }
+  const matchesDoc=doc=>(!slots.value||slots.value===doc.demo_slot)&&(!spec||spec===doc.specialty);
   const filtered = state.catalog.facilities.filter((f) => {
+    if(slots.value && !(f.doctors||[]).some(matchesDoc))return false;
     if (dist && f.district !== dist) return false;
     if (city && f.city !== city) return false;
     if (loc && f.locality !== loc) return false;
@@ -1639,7 +1664,7 @@ function renderHospitals() {
               }
               ${
                 (f.doctors || []).length
-                  ? `<p class="note-sm mt-2"><strong>${esc(t("lbl_doctors"))}:</strong> ${f.doctors.map((doc) => `<a href="${safeUrl(doc.source_url)}" target="_blank" rel="noopener noreferrer">${esc(doc.name)}</a>`).join(", ")}</p>`
+                  ? `<p class="note-sm mt-2"><strong>${esc(t("lbl_doctors"))}:</strong> ${f.doctors[0].demo_slot ? esc((hi?"डेमो · ":"Demo · ")+slotText(f.doctors[0].demo_slot)+" · "+f.doctors.filter(matchesDoc).length) : f.doctors.map(doc=>esc(doc.name)).join(", ")}</p>`
                   : ""
               }
               <div class="mt-2">
@@ -1674,12 +1699,14 @@ function renderHospitals() {
     })
   );
 
-  document.getElementById("hosp-doctors-tbody").innerHTML = state.catalog.doctors
-    .map((doc) => {
-      const fee = provPrices.find((p) => p.hospital_id === doc.hospital_id && p.procedure_name.includes(doc.display_name));
-      return `<tr><td><strong>${esc(doc.display_name)}</strong></td><td>${esc(tSpecialty(doc.specialty))}</td><td>${esc(doc.hospital_name)}</td><td class="tabular">${fee ? esc(fmtUnitCostDisplay(fmtRange(fee), fee.unit)) : esc(t("confirm_directly"))}</td><td><a href="${safeUrl(doc.source_url)}" target="_blank" rel="noopener noreferrer">${esc(t("source"))} ↗</a></td></tr>`;
-    })
-    .join("");
+  document.getElementById("hosp-doctors-tbody").closest("table").querySelector("thead th:last-child").textContent=hi?"समय (डेमो)":"Time (demo)";
+  const feeIndex=new Map(provPrices.map(p=>[p.hospital_id+"|"+p.service_key,p]));
+  document.getElementById("hosp-doctors-tbody").innerHTML=filtered.flatMap(f=>
+    (f.doctors||[]).filter(matchesDoc).map(doc=>{
+      const fee=feeIndex.get(f.hospital_id+"|"+doc.service_key);
+      const when=doc.demo_slot?(hi?"डेमो · ":"Demo · ")+slotText(doc.demo_slot):t("confirm_directly");
+      return `<tr><td>${esc(doc.name)}</td><td>${esc(tSpecialty(doc.specialty))}</td><td>${esc(f.hospital_name)}</td><td>${fee?esc(fmtRange(fee)):esc(t("confirm_directly"))}</td><td>${esc(when)}</td></tr>`;
+    })).join("");
 }
 
 function requestGps() {
@@ -1696,7 +1723,7 @@ function requestGps() {
       state.userCoords = { lat: latitude, lon: longitude };
       const dists = {};
       for (const f of state.catalog.facilities) {
-        if (f.latitude !== null && f.longitude !== null) {
+        if (f.verification_status !== "synthetic_demo" && f.latitude != null && f.longitude != null) {
           dists[f.hospital_id] = haversineKm(latitude, longitude, f.latitude, f.longitude);
         }
       }
@@ -1869,6 +1896,96 @@ function addDaysISO(baseISO, days) {
 
 
 // Device-only opt-in profiles. Only the alias, salt, nonce and ciphertext persist.
+
+// Optional details stay inside the local vault and are excluded from PDF/API requests.
+let carePrefs=null;
+function buildChecklist(p,hi,today){
+  const rows=[
+    [today,"Appointment",hi?"समय और लिखित शुल्क की पुष्टि करें":"Confirm appointment and written fees"],
+    [p.date,"Visit",hi?"मुलाकात के लिए रिपोर्ट साथ रखें":"Bring reports to the visit"],
+    [addDaysISO(p.date,1),"Expense",hi?"बिल और भुगतान का मिलान करें":"Reconcile the bill and payment"]
+  ];
+  if(p.access)rows.push([today,"Visit",hi?"आने-जाने और व्हीलचेयर की व्यवस्था पूछें":"Check transport and wheelchair access"]);
+  if(p.age==="child")rows.push([today,"Visit",hi?"अभिभावक के साथ जाने की व्यवस्था करें":"Arrange for a guardian to attend"]);
+  if(p.age==="70+")rows.push([today,"Visit",hi?"योजना पोर्टल पर 70+ विकल्प जाँचें":"Check 70+ options in Scheme Portal"]);
+  if(p.follow)rows.push([p.follow,"Follow-up",hi?"तय फॉलो-अप की याद":"Scheduled follow-up"]);
+  return rows.map(([dueISO,kind,label],i)=>({id:"check-"+p.date+"-"+kind+"-"+(kind==="Visit"?(i===1?"visit":p.access&&i===3?"access":"support"):dueISO),dueISO,kind,label,note:"",plannedINR:0,actualINR:0,done:false}));
+}
+function renderPrefs(){
+  let box=document.getElementById("care-prefs");
+  if(!state.consentGranted){box?.remove();return;}
+  const hi=state.locale==="hi", t2=(en,h)=>hi?h:en;
+  if(!box){
+    box=document.createElement("details");
+    box.className="panel no-print";box.id="care-prefs";
+    document.getElementById("plan-workspace").prepend(box);
+  }
+  const today=kolkataTodayISO();
+  box.innerHTML=`<summary>${t2("Care profile & visit checklist","स्वास्थ्य प्रोफ़ाइल और मुलाकात की सूची")}</summary>
+    <p class="note-sm">${t2("Optional. Use demo details. Saving progress includes these preferences on this browser only.","वैकल्पिक। डेमो जानकारी दें। प्रगति सहेजने पर ये विवरण सिर्फ़ इसी ब्राउज़र में रहेंगे।")}</p>
+    <label><input type="checkbox" id="prefs-ok"> ${t2("Use my preferences for planning","योजना के लिए मेरी पसंद का उपयोग करें")}</label>
+    <fieldset class="wrap-row mt-2">
+    <label>${t2("Age group","आयु वर्ग")}<select class="field" id="prefs-age"><option value="">—</option><option value="child">0–17</option><option value="adult">18–69</option><option value="70+">70+</option></select></label>
+    <label>${t2("Visit date","मुलाकात")}<input id="prefs-date" class="field" type="date" required></label>
+    <label>${t2("Follow-up if scheduled","तय फॉलो-अप")}<input id="prefs-follow" class="field" type="date"></label>
+    <label><input type="checkbox" id="prefs-access"> ${t2("Mobility assistance","आवागमन में सहायता")}</label>
+    <button type="button" class="btn-outline btn-sm">${t2("Add checklist","सूची जोड़ें")}</button></fieldset><p role="status"></p>`;
+  const field=k=>box.querySelector("#prefs-"+k);
+  const set=box.querySelector("fieldset");
+  set.disabled=!carePrefs;field("ok").checked=!!carePrefs;
+  function fill(){
+    field("age").value=carePrefs?.age||"";
+    field("date").value=carePrefs?.date||today;
+    field("follow").value=carePrefs?.follow||"";
+    field("access").checked=!!carePrefs?.access;
+  }
+  fill();
+  box.onchange=()=>{
+    set.disabled=!field("ok").checked;
+    carePrefs=set.disabled?null:{age:field("age").value,date:field("date").value,follow:field("follow").value,access:field("access").checked};
+    if(!carePrefs)fill();
+    box.querySelector('[role=status]').textContent=t2("Save progress to update a local account. Existing tasks stay until removed.","स्थानीय खाते में बदलाव सहेजें। पुरानी प्रविष्टियाँ अलग से हटाएँ।");
+  };
+  box.querySelector("button").onclick=()=>{
+    const p=carePrefs;
+    if(!p||!p.date||p.date<today||p.date>"9999-12-30"||(p.follow&&p.follow<p.date)){
+      box.querySelector('[role=status]').textContent=t2("Use today or later. Follow-up cannot precede the visit.","आज या बाद की तारीख चुनें। फॉलो-अप मुलाकात से पहले नहीं हो सकता।");return;
+    }
+    const tasks=buildChecklist(p,hi,today).filter(x=>!state.planItems.some(y=>y.id===x.id));
+    state.planItems.push(...tasks);renderPlan();renderHome();
+    box.querySelector('[role=status]').textContent=t2("Tasks added","प्रविष्टियाँ जोड़ी गईं")+" · "+tasks.length;
+  };
+}
+
+function sampleReport(hi){
+  const host=document.getElementById("view-bills");
+  let box=document.getElementById("lab-demo");
+  if(!box){
+    box=document.createElement("details");box.id="lab-demo";box.className="panel mb-2";
+    host.querySelector(".section-head").after(box);
+  }
+  const labels=hi?["हीमोग्लोबिन","श्वेत रक्त कोशिकाएँ","प्लेटलेट्स"]:["Haemoglobin","White blood cells","Platelets"];
+  const samples=[
+    [[11.4,12,16,"g/dL"],[7200,4000,11000,"/µL"],[220000,150000,450000,"/µL"]],
+    [[13,12,16,"g/dL"],[12000,4000,11000,"/µL"],[130000,150000,450000,"/µL"]]
+  ];
+  box.innerHTML=`<summary>${hi?"नमूना रिपोर्ट का सार":"Sample lab report summary"}</summary>
+  <p class="note-sm">${hi?"काल्पनिक रिपोर्ट की अपनी सीमाओं से तुलना। यह निदान नहीं है।":"Uses only the fictional report’s own reference intervals. No diagnosis."}</p>
+  <label>${hi?"डेमो रिपोर्ट":"Demo report"} <select class="field"><option>CBC A</option><option>CBC B</option></select></label>
+  <div aria-live="polite"></div>`;
+  const sel=box.querySelector("select");
+  sel.onchange=()=>{
+    const flags=[];
+    const lines=samples[sel.selectedIndex].map(([v,min,max,u],i)=>{
+      const flag=v<min?(hi?"कम":"below"):v>max?(hi?"अधिक":"above"):"";
+      if(flag)flags.push(labels[i]+" · "+flag);
+      return `<li>${labels[i]} <b>${v} ${u}</b> (${min}–${max})</li>`;
+    });
+    box.querySelector("div").innerHTML=`<ul>${lines.join("")}</ul><strong>${hi?"सीमा से बाहर":"Outside sample range"} · ${flags.length}/3</strong><p>${flags.join(", ")}</p>`;
+  };
+  sel.onchange();
+}
+
 let profile = null;
 const vaultId = alias => "aarogyam.plan.v1." + alias;
 async function planKey(password,salt) {
@@ -1879,7 +1996,7 @@ async function planKey(password,salt) {
 async function saveProfile(account) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const bytes = new TextEncoder().encode(JSON.stringify({
-    items:state.planItems,budget:state.targetBudgetINR,district:state.district
+    prefs:carePrefs,items:state.planItems,budget:state.targetBudgetINR,district:state.district
   }));
   const encrypted = await crypto.subtle.encrypt({name:"AES-GCM",iv},account.key,bytes);
   const id = vaultId(account.alias);
@@ -1954,7 +2071,7 @@ function profileUI() {
           const district=document.getElementById("city-select");
           district.value=plan.district;
           if(district.value)district.dispatchEvent(new Event("change"));
-          state.planItems=plan.items;
+          carePrefs=plan.prefs||null;state.planItems=plan.items;
           state.targetBudgetINR=plan.budget;
           document.getElementById("plan-target-budget").value=plan.budget||"";
         }
@@ -1970,6 +2087,7 @@ function profileUI() {
 }
 
 function renderPlan() {
+  renderPrefs();
   profileUI();
   document.getElementById("plan-consent-panel").classList.toggle("hidden", state.consentGranted);
   document.getElementById("plan-workspace").classList.toggle("hidden", !state.consentGranted);
@@ -2323,7 +2441,7 @@ function bindEvents() {
   });
   document.getElementById("plan-ics-btn").addEventListener("click", exportGenericIcs);
   document.getElementById("plan-reset-btn").addEventListener("click", () => {
-    state.consentGranted = false; state.planItems = []; state.editingPlanId = ""; state.targetBudgetINR = 0;
+    carePrefs=null;state.consentGranted = false; state.planItems = []; state.editingPlanId = ""; state.targetBudgetINR = 0;
     document.getElementById("plan-edit-id").value = "";
     document.getElementById("plan-target-budget").value = "";
     document.getElementById("plan-form").reset();
