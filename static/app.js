@@ -256,24 +256,49 @@ function applyFontSize(cls) {
 
 
 // District directories are independent of the synthetic estimator and ranking.
-const publicDirectories = [
-  ["Bhopal","भोपाल","https://bhopal.nic.in/en/public-utility-category/hospitals/",[
-    ["Government Jai Prakash District Hospital, Shivaji Nagar","शासकीय जयप्रकाश जिला चिकित्सालय, शिवाजी नगर","jp 1250"]]],
-  ["Indore","इंदौर","https://indore.nic.in/en/public-utility-category/government-hospitals/",[
-    ["District Hospital, Dhar Road","जिला अस्पताल, धार रोड"],
-    ["Govt. P C Sethi Hospital, A B Road","शासकीय पी सी सेठी अस्पताल, ए बी रोड","pc sethi"],
-    ["MY Hospital","एम वाई अस्पताल","m.y."]]],
-  ["Sehore","सीहोर","https://sehore.nic.in/en/public-utility-category/hospitals/",
-    [["Ashta","आष्टा"],["Bhairunda","भैरूंदा"],["Bilkisganj","बिलकिसगंज"],
-     ["Budhni","बुधनी"],["Ichawar","इछावर","ichhawar ichhavar"],["Jawar","जावर"],
-     ["Ladkui","लाड़कुई"],["Rehti","रेहटी"],["Shyampur","श्यामपुर"]]
-      .map(([en,hi,alias])=>["Civil Hospital "+en,"सिविल अस्पताल "+hi,alias])]
-];
-function districtEntries(query) {
+function districtEntries(query, groups = state.catalog?.public_directory || []) {
   const terms = query.toLowerCase().trim().split(/\s+/);
-  return publicDirectories.flatMap(([en,hi,url,items])=>items
+  return groups.flatMap(([en,hi,url,items])=>items
     .filter(item=>terms.every(term=>[en,hi,...item].join(" ").toLowerCase().includes(term)))
     .map(item=>({en,hi,url,item})));
+}
+function officialLinks(rows, hindi) {
+  return rows.map(({en,hi,url,item})=>
+    `<li class="mt-1"><a href="${esc(safeUrl(url))}" target="_blank" rel="noopener noreferrer">${esc(hindi?item[1]:item[0])} · ${esc(hindi?hi:en)} ↗</a></li>`).join("");
+}
+function districtDemo(hi) {
+  for (const id of ["view-compare","view-estimator"]) {
+    const host = document.getElementById(id);
+    if (!host) continue;
+    host.querySelector(".district-demo")?.remove();
+    if (!state.catalog?.source_metadata?.is_synthetic) continue;
+    const panel = document.createElement("details");
+    panel.className = "district-demo panel mb-2";
+    panel.innerHTML = `<summary>${esc(districtLabel(state.district))} · ${hi?"डेमो खर्च की तुलना खोलें":"Try a sample cost comparison"}</summary>
+      <p class="notice notice-warn">${hi?"काल्पनिक उदाहरण। ये किसी अस्पताल के शुल्क नहीं हैं।":"Synthetic example only. These are not fees from any listed hospital."}</p>
+      <label>${hi?"सेवा चुनें":"Select service"}<select class="field">
+      <option>${hi?"परामर्श":"Consultation"}</option><option>CBC</option><option>${hi?"परामर्श + CBC":"Consultation + CBC"}</option></select></label>
+      <label>${hi?"आने-जाने का खर्च (₹)":"Round trip travel (₹)"}<input class="field" type="number" min="0" max="100000" step="1" value="0"></label>
+      <div class="mt-2" aria-live="polite"></div>`;
+    function calculate() {
+      const input = panel.querySelector("input");
+      const result = panel.querySelector("div");
+      const travel = input.valueAsNumber;
+      if (!input.validity.valid || !Number.isFinite(travel)) {
+        result.textContent = hi?"0 से 100000 तक पूर्णांक डालें":"Enter a whole number from 0 to 100000";
+        return;
+      }
+      const index = panel.querySelector("select").selectedIndex;
+      result.innerHTML = [[300,400],[500,150]].map(([visit,test],i)=>{
+        const parts = index === 0 ? [visit] : index === 1 ? [test] : [visit,test];
+        return `<p><b>${hi?"डेमो":"Demo"} ${i?"B":"A"}</b> · ${[...parts,travel].map(x=>fmtINR(x)).join(" + ")} = <strong>${fmtINR(parts.reduce((a,b)=>a+b,travel))}</strong></p>`;
+      }).join("");
+    }
+    panel.addEventListener("input",calculate);
+    panel.addEventListener("change",calculate);
+    host.prepend(panel);
+    calculate();
+  }
 }
 function publicDirectory(hi) {
   const host = document.querySelector("#view-hospitals .section-head");
@@ -285,20 +310,20 @@ function publicDirectory(hi) {
     box.className = "panel mb-2";
     host.before(box);
   }
-  const query = box.querySelector("input")?.value || "";
+  const query = box.dataset.district === state.district ? box.querySelector("input")?.value || "" : "";
+  box.dataset.district = state.district;
   box.innerHTML = `<h2>${hi?"जिला प्रशासन की अस्पताल सूची":"District hospital listings"}</h2>
-    <p class="note-sm">${hi?"भोपाल, इंदौर और सीहोर की चुनिंदा प्रविष्टियाँ। जाने से पहले सेवाएँ और शुल्क जाँचें।":"Selected listings from Bhopal, Indore and Sehore. Confirm services and fees before visiting."}</p>
+    <p class="note-sm">${hi?"चुने हुए ज़िले की सूची। खोजने पर सभी ज़िलों में परिणाम मिलेंगे। जाने से पहले सेवाएँ और शुल्क जाँचें।":"Showing the selected district. Search across all districts. Confirm services and fees before visiting."}</p>
     <label class="field-label" for="public-query">${hi?"अस्पताल, शहर या ज़िला खोजें":"Search by hospital, town or district"}</label>
     <input class="field" id="public-query" type="search" autocomplete="off">
     <details class="mt-1"><summary></summary><ul></ul></details>`;
   const input = box.querySelector("input");
   input.value = query;
   function refresh() {
-    const rows = districtEntries(input.value);
+    const rows = districtEntries(input.value).filter(row=>input.value.trim() || row.en === state.district);
     box.querySelector("summary").textContent = rows.length + (hi?" अस्पताल · सरकारी स्रोत देखें":" hospitals · view official sources");
-    box.querySelector("details").open = !!input.value.trim();
-    box.querySelector("ul").innerHTML = rows.map(({en,hi:district,url,item})=>
-      `<li class="mt-1"><a href="${url}" target="_blank" rel="noopener noreferrer">${esc(hi?item[1]:item[0])} · ${esc(hi?district:en)} ↗</a></li>`).join("");
+    box.querySelector("details").open = true;
+    box.querySelector("ul").innerHTML = officialLinks(rows,hi);
   }
   input.addEventListener("input",refresh);
   refresh();
@@ -454,14 +479,14 @@ async function applyLocale(code) {
 
   applyStaticTranslations();
   const hindi = safeCode === "hi";
-  publicDirectory(hindi);
+
   if (!state.catalog || state.catalog.source_metadata?.is_synthetic) {
     document.getElementById("hero-intro").textContent = hindi
-      ? "अस्पताल अनुभाग में भोपाल, इंदौर और सीहोर की सरकारी सूचियाँ खोजें।"
-      : "Open Hospitals to search official listings for Bhopal, Indore and Sehore.";
+      ? "मध्य प्रदेश के 55 ज़िलों में अस्पताल और स्वास्थ्य केंद्र खोजें।"
+      : "Find hospitals and health centres listed by 55 MP district administrations.";
     document.querySelector("#synthetic-banner .notice").textContent = hindi
-      ? "डेमो • सरकारी सूची अलग है। तुलना, शुल्क और योजनाओं के उदाहरण काल्पनिक हैं।"
-      : "Demo • Comparison, prices and schemes use sample data. Official listings are separate.";
+      ? "हैकाथॉन डेमो • ज़िला सूची सरकारी स्रोतों से है। अन्य अस्पताल, डॉक्टर, शुल्क और योजनाएँ काल्पनिक उदाहरण हैं।"
+      : "Hackathon demo • District listings use official sources. Other providers, prices and schemes use synthetic data.";
     document.querySelector('[data-t="aspataal_title"]').textContent = hindi ? "डेमो अस्पताल और डॉक्टर" : "Demo hospitals and doctors";
   }
   if (state.catalog) populateSelectors(state.isBooted);
@@ -502,6 +527,8 @@ function buildNoPriceNoticeHtml(dInfo) {
 }
 
 function applyDistrictScope() {
+  publicDirectory(state.locale === "hi");
+  districtDemo(state.locale === "hi");
   const dInfo = districtInfo(state.district);
   const hasPrices = (dInfo.price_count || 0) > 0;
   const hasEstimable = (dInfo.estimable_count || 0) > 0;
@@ -1719,6 +1746,7 @@ function renderGuideResult(res) {
     : "";
 
   out.innerHTML = `
+    ${res.public_directory?.length ? `<section class="panel"><b>${state.locale==="hi"?"ज़िला सूची · सेवाएँ और शुल्क जाँचें":"Official directory · confirm services and fees"}</b><ul>${officialLinks(districtEntries("",res.public_directory),state.locale==="hi")}</ul></section>` : ""}
     <div class="panel">
       <div class="notice ${cls}">
         <strong>${esc(heading)}</strong>
