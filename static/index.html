@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Aarogyam | Health Services Navigator</title>
-  <link rel="stylesheet" href="/static/styles.css?v=b522992">
+  <link rel="stylesheet" href="/static/styles.css?v=bd88d3d">
 </head>
 <body>
   <a href="#main-content" class="skip-link" data-t="skip_link">Skip to main content</a>
@@ -30,8 +30,9 @@
 
   <!-- White Masthead: Brand mark, City Scope selector, Emergency 112, My Plan -->
   <header class="masthead">
-    <div class="wrap row">
-      <button type="button" class="brand" id="brand-home-btn">
+    <div class="wrap header-layout">
+      <div class="header-identity">
+        <button type="button" class="brand" id="brand-home-btn">
         <svg class="logo-svg" viewBox="0 0 64 64" aria-hidden="true">
           <circle cx="32" cy="12" r="8" fill="#f39227"/>
           <path d="M4 16Q31 17 32 45Q33 17 60 16Q58 48 32 58Q6 48 4 16" fill="#00796a"/>
@@ -43,19 +44,19 @@
           <small id="brand-sub" data-t="brand_sub">Health Services Navigator</small>
         </span>
       </button>
-
-      <div class="flex masthead-actions">
+        <button type="button" class="btn-outline" id="header-plan-btn">
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5H4v16h16V5h-4M8 3h8v4H8zM8 13l3 3 5-5"/></svg>
+          <span id="header-plan-label" data-t="nav_plan">My Plan</span>
+          <span id="header-plan-count" class="plan-count-pill hidden">0</span>
+        </button>
+      </div>
+      <div class="header-utilities">
         <div class="city-pill">
           <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22S4 14 4 9a8 8 0 0 1 16 0q0 5-8 13M12 12a3 3 0 1 0 0-6 3 3 0 1 0 0 6"/></svg>
           <label for="city-select" class="sr-only" data-t="city_aria">Select city</label>
           <select id="city-select" data-t-aria="city_aria" aria-label="Select city"></select>
         </div>
         <a class="urgent-link" href="tel:112" id="urgent-btn" data-t="emergency">Emergency 112</a>
-        <button type="button" class="btn-outline" id="header-plan-btn">
-          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5H4v16h16V5h-4M8 3h8v4H8zM8 13l3 3 5-5"/></svg>
-          <span id="header-plan-label" data-t="nav_plan">My Plan</span>
-          <span id="header-plan-count" class="plan-count-pill hidden">0</span>
-        </button>
       </div>
     </div>
   </header>
