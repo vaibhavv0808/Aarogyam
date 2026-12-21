@@ -194,12 +194,13 @@ def seed_database(data_dir: Path | None = None, db_path: Path | None = None) -> 
                     hospital_id=hid, hospital_name=label, category="private_hospital",
                     district=name, city=name, division=district["division"], state="Madhya Pradesh",
                     locality=None, address=f"{name} [SYNTHETIC]", latitude=None, longitude=None,
-                    coordinate_status="unavailable", specialties=["General Medicine"],
+                    coordinate_status="unavailable", specialties=["General Medicine", "Ophthalmology"],
                     facilities=["OPD", "Laboratory"], doctors=[], official_website=None,
                     source_url=None, map_search=None, verification_status="synthetic_demo"))
                 for key, title, category, unit, base in (
                     ("OPD", "OPD consultation", "consultation", "visit", 250),
                     ("CBC", "Complete blood count", "diagnostic", "test", 180),
+                    ("EYE_TEST", "Eye test / Ophthalmology · आँखों की जाँच", "diagnostic", "test", 200),
                     ("ECG", "Electrocardiogram", "diagnostic", "test", 300),
                 ):
                     costs.append(dict(
