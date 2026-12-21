@@ -504,6 +504,7 @@ async function applyLocale(code) {
   applyStaticTranslations();
   const hindi = safeCode === "hi";
   updateDemoDisclosure(hindi);
+  voice=setupVoice();
   const chips=document.querySelector("[data-asst-chip]")?.parentElement;
   if(chips){
     chips.querySelectorAll(".care-example").forEach(x=>x.remove());
@@ -614,6 +615,7 @@ function applyDistrictScope() {
 }
 
 function switchTab(tab) {
+  if(tab!=="assistant")voice?.stop();
   state.activeTab = tab;
   document.querySelectorAll("nav.nav-list button").forEach((btn) => {
     const active = btn.dataset.tab === tab;
@@ -2011,7 +2013,104 @@ function showCare(req,options,out){
   }
 }
 
-async function submitGuide(raw, preservePrevCtx = false) {
+
+// Voice is optional. Never start recording on navigation or retry without a tap.
+let voice=null;
+function setupVoice(){
+  voice?.dispose();
+  const form=document.getElementById("asst-form"),input=document.getElementById("asst-input");
+  const hi=state.locale==="hi",lang=hi?"hi-IN":"en-IN",say=(en,h)=>hi?h:en;
+  const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+  const synth=window.speechSynthesis;
+  const mic=document.createElement("button");
+  mic.id="asst-mic";mic.type="button";
+  mic.innerHTML='<svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6"/></svg>';
+  Object.assign(mic.style,{width:"44px",height:"44px",borderRadius:"50%",padding:"0",flexShrink:"0"});
+  form.querySelector(":scope > svg")?.classList.add("hidden");
+  Object.assign(form.style,{display:"grid",gridTemplateColumns:"minmax(0,1fr) 44px auto",alignItems:"center",gap:"6px"});
+  input.after(mic);
+  const bar=document.createElement("div");
+  bar.className="wrap-row note-sm mt-1";form.after(bar);
+  const status=document.createElement("span");
+  status.setAttribute("role","status");status.id="voice-status";
+  mic.setAttribute("aria-describedby",status.id);
+  const read=document.createElement("button");
+  read.type="button";read.className="btn-outline btn-sm";read.hidden=true;
+  bar.append(status,read);
+  let rec=null,answer="",speech=null,spoken=false;
+  const fallback=say("Voice unavailable here. Type or use your keyboard mic.","यहाँ आवाज़ उपलब्ध नहीं है। टाइप करें या कीबोर्ड का माइक इस्तेमाल करें।");
+  function paint(){
+    mic.className=rec?"btn-danger":"btn-outline";
+    mic.title=rec?say("Cancel listening","सुनना बंद करें"):say("Ask by voice","बोलकर पूछें");
+    mic.setAttribute("aria-label",mic.title);
+    mic.setAttribute("aria-pressed",String(!!rec));
+    read.textContent=speech?say("Stop audio","आवाज़ रोकें"):say("Hear answer","जवाब सुनें");
+    read.classList.toggle("hidden",!answer||!synth||!window.SpeechSynthesisUtterance);
+    read.hidden=false;
+  }
+  function stop(){
+    const old=rec;rec=null;spoken=false;
+    try{old?.abort();}catch{}
+    if(speech){speech=null;synth.cancel();}
+    status.textContent="";paint();
+  }
+  function speak(){
+    if(!answer||!synth||!window.SpeechSynthesisUtterance)return;
+    const msg=new SpeechSynthesisUtterance(answer);
+    speech=msg;msg.lang=lang;
+    const preferred=synth.getVoices().find(v=>v.lang.replace("_","-").toLowerCase()===lang.toLowerCase());
+    if(preferred)msg.voice=preferred;
+    msg.onend=()=>{if(speech===msg){speech=null;paint();}};
+    msg.onerror=()=>{if(speech===msg){speech=null;paint();status.textContent=say("Audio unavailable. Read the answer below.","आवाज़ उपलब्ध नहीं है। जवाब नीचे पढ़ें।");}};
+    paint();
+    try{synth.speak(msg);}catch{msg.onerror();}
+  }
+  read.onclick=()=>{const active=!!speech;stop();if(!active)speak();};
+  mic.onclick=()=>{
+    if(rec){stop();return;}
+    stop();
+    if(!Recognition){status.textContent=fallback;return;}
+    if(!voiceConsent){
+      if(!confirm(say("Speak a demo question only. Your browser may process audio online. The transcript will be sent to Aarogyam automatically and the reply read aloud. Avoid private details. Continue?","सिर्फ़ डेमो सवाल बोलें। ब्राउज़र आवाज़ ऑनलाइन प्रोसेस कर सकता है। सवाल अपने आप आरोग्यम को भेजा जाएगा और जवाब सुनाया जाएगा। निजी जानकारी न बोलें। जारी रखें?")))return;
+      voiceConsent=true;
+    }
+    try{
+      const r=new Recognition();rec=r;r.lang=lang;r.continuous=false;r.interimResults=false;r.maxAlternatives=1;
+      const noSound=say("Didn’t catch that. Tap to retry.","सुनाई नहीं दिया। फिर से माइक दबाएँ।");
+      r.onerror=e=>{
+        if(r!==rec)return;
+        stop();
+        status.textContent=["not-allowed","service-not-allowed"].includes(e.error)?say("Allow microphone access or type.","माइक की अनुमति दें या टाइप करें।"):e.error==="no-speech"?noSound:fallback;
+      };
+      r.onend=()=>{if(r===rec){rec=null;paint();status.textContent=noSound;}};
+      r.onresult=e=>{
+        if(r!==rec)return;
+        const q=e.results[e.resultIndex||0]?.[0]?.transcript?.trim();
+        stop();
+        if(!q||q.length>input.maxLength){status.textContent=say("Try a shorter question.","छोटा सवाल बोलकर देखें।");return;}
+        input.value=q;submitGuide(q,false,true);
+      };
+      guideSeq++;answer="";paint();
+      status.textContent=say("Listening… Tap mic to cancel.","सुन रहा हूँ… रोकने के लिए माइक दबाएँ।");
+      r.start();
+    }catch{stop();status.textContent=fallback;}
+  };
+  paint();
+  return {stop,begin(auto){stop();spoken=auto;answer="";paint();},
+    reply(text){
+      answer=String(text||"").replace(/\s+/g," ").trim().slice(0,750);
+      paint();if(spoken&&!document.hidden&&state.activeTab==="assistant")speak();
+      spoken=false;
+    },
+    dispose(){stop();mic.remove();bar.remove();}
+  };
+}
+let voiceConsent=false;
+document.addEventListener("visibilitychange",()=>{if(document.hidden)voice?.stop();});
+window.addEventListener("pagehide",()=>voice?.stop());
+
+async function submitGuide(raw, preservePrevCtx = false, autoSpeak=false) {
+  voice?.begin(autoSpeak);
   const q = raw.trim();
   if (!q) return;
   const seq=++guideSeq;
@@ -2044,6 +2143,7 @@ async function submitGuide(raw, preservePrevCtx = false) {
       if(seq!==guideSeq)return;
       state.lastGuideRes=null;
       showCare(request,results,out);
+      voice?.reply([...out.querySelectorAll("h3,h4,p,strong"+(request.choices?",button":""))].map(el=>el.textContent).join(". "));
       return;
     }
     recentCare=null;
@@ -2051,6 +2151,7 @@ async function submitGuide(raw, preservePrevCtx = false) {
     renderContextBar();
     state.lastGuideRes = res;
     renderGuideResult(res);
+    voice?.reply(localizeGuideMessage(res));
   } catch (err) {
     if(seq!==guideSeq)return;
     out.innerHTML = `<div class="notice notice-err">${esc(err.message)}</div>`;
@@ -2456,7 +2557,7 @@ function bindEvents() {
 
   document.getElementById("city-select").addEventListener("change", (e) => {
     state.district = e.target.value;
-    guideSeq++;recentCare=null;state.lastGuideQuery="";state.lastGuideRes=null;
+    voice?.begin(false);guideSeq++;recentCare=null;state.lastGuideQuery="";state.lastGuideRes=null;
     state.chatContext={intent:null,district:state.district,service:null,specialty:null,hospitals:[],budget_cap_inr:null};
     document.getElementById("asst-result").replaceChildren();
     state.estimatorLines = [];
@@ -2597,7 +2698,7 @@ function bindEvents() {
     b.addEventListener("click", () => submitGuide(state.locale === "hi" ? b.dataset.asstQHi : b.dataset.asstQEn))
   );
   document.getElementById("asst-clear-ctx-btn").addEventListener("click", () => {
-    guideSeq++;recentCare=null;
+    voice?.begin(false);guideSeq++;recentCare=null;
     state.chatContext = { intent: null, district: state.district, service: null, specialty: null, hospitals: [], budget_cap_inr: null };
     state.lastGuideRes = null;
     state.lastGuideQuery = "";
