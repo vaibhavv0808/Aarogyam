@@ -1050,3 +1050,39 @@ footer.site-footer {
   .flag-bar .flex:first-child { min-width: 0; }
   #pilot-label { font-size: .64rem; }
 }
+
+/* Demo disclosure lives next to the wordmark. */
+.brand-group { display:flex; align-items:center; gap:10px; min-width:0; }
+.demo-trigger {
+  display:inline-flex; align-items:center; justify-content:center; gap:5px;
+  min-height:34px; padding:4px 10px; border:1px solid #a6d7ce;
+  border-radius:20px; color:#07594f; background:#eaf8f4;
+  font-size:.78rem; font-weight:700; white-space:nowrap;
+}
+.demo-trigger:hover { background:#d7f2eb; }
+.demo-trigger > span:last-child {
+  display:inline-grid; place-items:center; width:16px; height:16px;
+  border:1.5px solid currentColor; border-radius:50%; line-height:1; font: bold 12px/1 sans-serif;
+}
+.demo-info {
+  margin:auto; width:min(440px,92vw); max-height:85dvh; overflow:auto;
+  padding:22px; border:0; border-radius:16px; background:var(--surface); color:var(--navy-heading);
+  box-shadow:0 18px 65px #001e3240;
+}
+.demo-info::backdrop { background:rgb(5 30 43 / 50%); }
+.demo-info p { margin:12px 0; line-height:1.55; font-size:.94rem; }
+.demo-info form { display:flex; justify-content:flex-end; }
+@media (max-width:600px) {
+  .brand-group { gap:5px; flex-wrap:wrap; }
+  .brand-group .demo-trigger { font-size:.7rem; padding:3px 6px; gap:3px; }
+  .brand-group .brand small { display:none; }
+  .header-layout .brand-group .brand { font-size:1.05rem; gap:4px; }
+  .brand-group .brand svg.logo-svg { width:26px; height:26px; }
+}
+@media (max-width:420px) {
+  .header-layout .header-identity { grid-template-columns:minmax(0,1fr) auto; gap:4px; }
+  .header-identity #header-plan-btn svg { display:none; }
+}
+@media (max-width:350px) {
+  .header-layout .brand-group .brand svg.logo-svg { display:none; }
+}
