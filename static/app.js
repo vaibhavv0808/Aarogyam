@@ -254,6 +254,56 @@ function applyFontSize(cls) {
   document.getElementById("fs-inc").classList.toggle("active", cls === "fs-lg");
 }
 
+
+// District directories are independent of the synthetic estimator and ranking.
+const publicDirectories = [
+  ["Bhopal","भोपाल","https://bhopal.nic.in/en/public-utility-category/hospitals/",[
+    ["Government Jai Prakash District Hospital, Shivaji Nagar","शासकीय जयप्रकाश जिला चिकित्सालय, शिवाजी नगर","jp 1250"]]],
+  ["Indore","इंदौर","https://indore.nic.in/en/public-utility-category/government-hospitals/",[
+    ["District Hospital, Dhar Road","जिला अस्पताल, धार रोड"],
+    ["Govt. P C Sethi Hospital, A B Road","शासकीय पी सी सेठी अस्पताल, ए बी रोड","pc sethi"],
+    ["MY Hospital","एम वाई अस्पताल","m.y."]]],
+  ["Sehore","सीहोर","https://sehore.nic.in/en/public-utility-category/hospitals/",
+    [["Ashta","आष्टा"],["Bhairunda","भैरूंदा"],["Bilkisganj","बिलकिसगंज"],
+     ["Budhni","बुधनी"],["Ichawar","इछावर","ichhawar ichhavar"],["Jawar","जावर"],
+     ["Ladkui","लाड़कुई"],["Rehti","रेहटी"],["Shyampur","श्यामपुर"]]
+      .map(([en,hi,alias])=>["Civil Hospital "+en,"सिविल अस्पताल "+hi,alias])]
+];
+function districtEntries(query) {
+  const terms = query.toLowerCase().trim().split(/\s+/);
+  return publicDirectories.flatMap(([en,hi,url,items])=>items
+    .filter(item=>terms.every(term=>[en,hi,...item].join(" ").toLowerCase().includes(term)))
+    .map(item=>({en,hi,url,item})));
+}
+function publicDirectory(hi) {
+  const host = document.querySelector("#view-hospitals .section-head");
+  if (!host) return;
+  let box = document.getElementById("district-public");
+  if (!box) {
+    box = document.createElement("section");
+    box.id = "district-public";
+    box.className = "panel mb-2";
+    host.before(box);
+  }
+  const query = box.querySelector("input")?.value || "";
+  box.innerHTML = `<h2>${hi?"जिला प्रशासन की अस्पताल सूची":"District hospital listings"}</h2>
+    <p class="note-sm">${hi?"भोपाल, इंदौर और सीहोर की चुनिंदा प्रविष्टियाँ। जाने से पहले सेवाएँ और शुल्क जाँचें।":"Selected listings from Bhopal, Indore and Sehore. Confirm services and fees before visiting."}</p>
+    <label class="field-label" for="public-query">${hi?"अस्पताल, शहर या ज़िला खोजें":"Search by hospital, town or district"}</label>
+    <input class="field" id="public-query" type="search" autocomplete="off">
+    <details class="mt-1"><summary></summary><ul></ul></details>`;
+  const input = box.querySelector("input");
+  input.value = query;
+  function refresh() {
+    const rows = districtEntries(input.value);
+    box.querySelector("summary").textContent = rows.length + (hi?" अस्पताल · सरकारी स्रोत देखें":" hospitals · view official sources");
+    box.querySelector("details").open = !!input.value.trim();
+    box.querySelector("ul").innerHTML = rows.map(({en,hi:district,url,item})=>
+      `<li class="mt-1"><a href="${url}" target="_blank" rel="noopener noreferrer">${esc(hi?item[1]:item[0])} · ${esc(hi?district:en)} ↗</a></li>`).join("");
+  }
+  input.addEventListener("input",refresh);
+  refresh();
+}
+
 function applyStaticTranslations() {
   document.title = t("page_title");
   document.querySelectorAll("[data-t]").forEach((el) => {
@@ -403,6 +453,17 @@ async function applyLocale(code) {
   document.getElementById("lang-select").value = safeCode;
 
   applyStaticTranslations();
+  const hindi = safeCode === "hi";
+  publicDirectory(hindi);
+  if (!state.catalog || state.catalog.source_metadata?.is_synthetic) {
+    document.getElementById("hero-intro").textContent = hindi
+      ? "अस्पताल अनुभाग में भोपाल, इंदौर और सीहोर की सरकारी सूचियाँ खोजें।"
+      : "Open Hospitals to search official listings for Bhopal, Indore and Sehore.";
+    document.querySelector("#synthetic-banner .notice").textContent = hindi
+      ? "डेमो • सरकारी सूची अलग है। तुलना, शुल्क और योजनाओं के उदाहरण काल्पनिक हैं।"
+      : "Demo • Comparison, prices and schemes use sample data. Official listings are separate.";
+    document.querySelector('[data-t="aspataal_title"]').textContent = hindi ? "डेमो अस्पताल और डॉक्टर" : "Demo hospitals and doctors";
+  }
   if (state.catalog) populateSelectors(state.isBooted);
   applyDistrictScope();
   renderHome();
