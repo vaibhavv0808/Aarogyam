@@ -195,7 +195,20 @@ def seed_database(data_dir: Path | None = None, db_path: Path | None = None) -> 
                     district=name, city=name, division=district["division"], state="Madhya Pradesh",
                     locality=None, address=f"{name} [SYNTHETIC]", latitude=None, longitude=None,
                     coordinate_status="unavailable", specialties=["General Medicine", "Ophthalmology", "Cardiology", "Neurology", "Dermatology", "Orthopaedics", "Paediatrics", "Gynaecology", "ENT", "Dentistry", "Oncology", "Psychiatry", "Urology", "Nephrology", "Pulmonology", "General Surgery"],
-                    facilities=["OPD", "IPD", "Laboratory", "X-ray", "CT", "MRI", "ICU", "NICU", "Ambulance", "Emergency", "Dialysis"], doctors=[], official_website=None,
+                    facilities=["OPD", "IPD", "Laboratory", "X-ray", "CT", "MRI", "ICU", "NICU", "Ambulance", "Emergency", "Dialysis"],
+                    doctors=[dict(name=f"Demo Dr {code}{idx} [SYNTHETIC]", specialty=spec,
+                                  service_key=svc, demo_slot="morning" if code=="A" else "evening",
+                                  source_url=None)
+                             for idx, (spec, svc) in enumerate([
+                                 ("General Medicine", "OPD"), ("Ophthalmology", "OPD_EYE"),
+                                 ("Cardiology", "OPD_CARD"), ("Paediatrics", "OPD_CHILD"),
+                                 ("Dermatology", "OPD_SKIN"), ("Gynaecology", "OPD_GYN"),
+                                 ("Orthopaedics", "OPD_ORTHO"), ("ENT", "OPD_ENT"),
+                                 ("Neurology", "OPD_NEURO"), ("Dentistry", "OPD_DENT"),
+                                 ("Oncology", "OPD_CANCER"), ("Psychiatry", "OPD_PSY"),
+                                 ("Urology", "OPD_URO"), ("Nephrology", "OPD_KIDNEY"),
+                                 ("Pulmonology", "OPD_LUNG"), ("General Surgery", "OPD_SURG")
+                             ], 1)], official_website=None,
                     source_url=None, map_search=None, verification_status="synthetic_demo"))
                 for key, title, category, unit, base in (
                     ("OPD", "General OPD consultation · सामान्य परामर्श", "consultation", "visit", 250),
